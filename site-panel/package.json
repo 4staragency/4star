@@ -1,0 +1,24 @@
+{
+  "name": "4star-site-panel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "4STAR site paneli: site başvuruları, takımlar, sponsorlar, haberler, galeri, bülten ve site içerikleri (yayın panelinden ayrı)",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3300",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0 -p 3300",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "axios": "^1.6.7",
+    "lucide-react": "^1.21.0",
+    "next": "^15.5.29",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-hot-toast": "^2.4.1"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^15.5.29"
+  }
+}

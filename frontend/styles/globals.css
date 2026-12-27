@@ -1,0 +1,195 @@
+/* 4WOS panel stilleri — yıldız logosunun dili: siyah metal zemin, altın yıldız uçları,
+   lacivert ikinci renk, keskin açılı formlar. Ana renk --brand, ikinci renk --brand-2 (lib/brand.js). */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* Başlık yazısı: köşeli, teknik (yerel dosya, Türkçe karakter destekli, OFL lisanslı) */
+@font-face {
+  font-family: 'WOS Display';
+  src: url('/fonts/name/chakra-petch.ttf') format('truetype');
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+:root {
+  --wos-bg: #05070B;
+  --wos-surface: #0C0F16;
+  --wos-surface-2: #121722;
+  --wos-line: #1D2432;
+  --wos-line-2: #2A3346;
+  --wos-text: #ECECEF;
+  --wos-muted: #8C93A3;
+  --wos-cut: 10px;
+  --wos-glow: color-mix(in srgb, var(--brand) 45%, transparent);
+  --wos-font-title: 'WOS Display', 'Inter', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; max-width: 100%; overflow-x: hidden; overflow-x: clip; }
+img, svg { max-width: 100%; }
+body {
+  background: var(--wos-bg);
+  color: var(--wos-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  min-height: 100vh;
+}
+/* Sabit zemin: köşelerde altın ve lacivert ışık + logodaki parçalı halka deseni (orta alan sakin).
+   Yalnız panel sayfalarında çizilir (_app → .wos-backdrop); OBS ekranları şeffaf kalır. */
+.wos-backdrop {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 55% 45% at 100% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 0% 100%, color-mix(in srgb, var(--brand-2) 30%, transparent), transparent 70%),
+    url('/brand/pattern-panel.svg') center / cover no-repeat;
+  opacity: 0.9;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 55% 50%, rgba(0,0,0,0.12) 30%, #000 100%);
+  mask-image: radial-gradient(ellipse 75% 70% at 55% 50%, rgba(0,0,0,0.12) 30%, #000 100%);
+}
+a { color: inherit; }
+h1, h2, .wos-title {
+  font-family: var(--wos-font-title);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+::selection { background: color-mix(in srgb, var(--brand) 70%, transparent); color: #0B0B0E; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--wos-bg); }
+::-webkit-scrollbar-thumb { background: #283042; border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand); }
+
+/* Kart: koyu taş yüzey, üst kenarda ince ışık, sol üst köşede altın açılı işaret */
+.card, .admin-card {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0) 40%),
+    var(--wos-surface);
+  border: 1px solid var(--wos-line);
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.03);
+}
+.card::before, .admin-card::before {
+  content: ''; position: absolute; top: -1px; left: -1px; width: 22px; height: 22px; pointer-events: none;
+  border-top: 2px solid var(--brand); border-left: 2px solid var(--brand);
+  border-top-left-radius: 4px;
+}
+
+/* Düğmeler: açılı köşeler (logodaki harf kesimleri gibi) */
+.btn-primary, .btn-secondary, .btn-danger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 18px; min-height: 38px; border-radius: 0;
+  font-family: var(--wos-font-title); font-weight: 700; font-size: 13.5px; letter-spacing: 0.03em;
+  cursor: pointer; transition: filter 0.15s, transform 0.1s, background 0.15s, border-color 0.15s, color 0.15s;
+  clip-path: polygon(var(--wos-cut) 0, 100% 0, 100% calc(100% - var(--wos-cut)), calc(100% - var(--wos-cut)) 100%, 0 100%, 0 var(--wos-cut));
+ color: var(--brand-ink); }
+.btn-primary {
+  color: #fff; border: none;
+  background: linear-gradient(180deg, var(--brand-light) -60%, var(--brand) 45%, var(--brand-dark) 140%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.25);
+  text-shadow: 0 1px 0 rgba(0,0,0,0.35);
+}
+.btn-primary:hover { filter: brightness(1.15) saturate(1.05); }
+.btn-primary:active { transform: translateY(1px); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.4); transform: none; }
+
+.btn-secondary {
+  color: var(--wos-text);
+  background: var(--wos-surface-2);
+  border: 1px solid var(--wos-line-2);
+}
+.btn-secondary:hover { background: #1C1C22; border-color: color-mix(in srgb, var(--brand) 55%, var(--wos-line-2)); color: #fff; }
+.btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-danger { background: transparent; color: #FF6B6B; border: 1px solid rgba(255,107,107,0.35); }
+.btn-danger:hover { background: rgba(255,107,107,0.08); }
+
+.input {
+  background: #0B0B0E; border: 1px solid var(--wos-line-2); border-radius: 3px; color: var(--wos-text);
+  padding: 10px 12px; font-size: 14px; width: 100%; outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.input:hover { border-color: #3A3A44; }
+.input:focus {
+  border-color: var(--brand); background: #0D0D10;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent), 0 0 18px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.input::placeholder { color: #6E6E79; }
+select.input { cursor: pointer; }
+
+.badge {
+  padding: 2px 8px; border-radius: 2px; font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.6px; display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--wos-font-title);
+}
+.badge-open     { background: #0D2A18; color: #4ADE80; border: 1px solid #166534; }
+.badge-upcoming { background: #0E1E2E; color: #7DD3FC; border: 1px solid #0C4A6E; }
+.badge-ongoing  { background: color-mix(in srgb, var(--brand) 18%, #000); color: var(--brand-light); border: 1px solid color-mix(in srgb, var(--brand) 60%, #000); }
+.badge-closed   { background: #17171C; color: #9A9AA6; border: 1px solid #33333C; }
+.badge-rejected { background: rgba(248,113,113,0.08); color: #F87171; border: 1px solid #7F1D1D; }
+
+/* Panel tabloları */
+.wos-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wos-table th {
+  text-align: left; color: #9A9AA6; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+  padding: 10px 12px; border-bottom: 1px solid color-mix(in srgb, var(--brand) 35%, var(--wos-line));
+  font-family: var(--wos-font-title);
+}
+.wos-table td { padding: 10px 12px; border-bottom: 1px solid #19191E; vertical-align: middle; }
+.wos-table tr:hover td { background: color-mix(in srgb, var(--brand-2) 10%, #0E121B); }
+
+.wos-label { display: block; font-size: 11.5px; color: #A2A2AD; font-weight: 700; margin-bottom: 6px; letter-spacing: .04em; font-family: var(--wos-font-title); text-transform: uppercase; }
+.wos-muted { color: var(--wos-muted); font-size: 13px; }
+
+/* Bölüm başlığı: altın açılı çizgiyle */
+.wos-section-title {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--wos-font-title); font-weight: 700; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #D6D6DC;
+}
+.wos-section-title::before { content: ''; width: 18px; height: 3px; background: var(--brand); transform: skewX(-30deg); box-shadow: 0 0 10px var(--wos-glow); }
+
+/* Giriş ekranı (pages/giris.js) */
+.wos-login{min-height:100vh;display:grid;place-items:center;padding:28px 20px;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse 50% 42% at 50% 30%,color-mix(in srgb,var(--brand) 22%,transparent),transparent 70%),
+    radial-gradient(ellipse 100% 60% at 50% 110%,color-mix(in srgb,var(--brand-2) 45%,transparent),transparent 70%),#04060A}
+.wos-login::before{content:'';position:absolute;inset:0;background:url('/brand/pattern-stage.svg') center/cover no-repeat;opacity:.55;
+  -webkit-mask-image:radial-gradient(ellipse 60% 60% at 50% 45%,transparent 25%,#000 85%);mask-image:radial-gradient(ellipse 60% 60% at 50% 45%,transparent 25%,#000 85%);pointer-events:none}
+.wos-login-inner{position:relative;width:100%;max-width:400px}
+.wos-login-logo{display:block;margin:0 auto -34px;width:190px;height:190px;position:relative;z-index:2;
+  filter:drop-shadow(0 0 28px color-mix(in srgb,var(--brand) 70%,transparent)) drop-shadow(0 12px 30px rgba(0,0,0,.8));animation:wos-logo-in .7s cubic-bezier(.2,.9,.2,1) both}
+.wos-login form{padding:56px 30px 30px;background:linear-gradient(180deg,rgba(18,18,22,.92),rgba(10,10,12,.96));backdrop-filter:blur(6px)}
+.wos-login form::after{content:'';position:absolute;right:-1px;bottom:-1px;width:22px;height:22px;border-right:2px solid var(--brand);border-bottom:2px solid var(--brand);pointer-events:none}
+@keyframes wos-logo-in{from{opacity:0;transform:scale(.85) translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.wos-login-logo{animation:none}}
+
+/* Genel bakış karşılama bandı (pages/panel/index.js) */
+.wos-hero{overflow:hidden;padding:26px 28px;min-height:150px;display:flex;align-items:center;
+  background:linear-gradient(100deg,#0B0E15 0%,#0B0E15 40%,color-mix(in srgb,var(--brand-2) 38%,#0B0E15) 100%)}
+.wos-hero::after{content:'';position:absolute;inset:0;background:url('/brand/pattern-stage.svg') right center/cover no-repeat;opacity:.45;
+  -webkit-mask-image:linear-gradient(90deg,transparent 35%,#000 100%);mask-image:linear-gradient(90deg,transparent 35%,#000 100%);pointer-events:none}
+.wos-hero-logo{position:absolute;right:28px;top:50%;width:150px;height:150px;transform:translateY(-50%);z-index:1;
+  filter:drop-shadow(0 0 26px color-mix(in srgb,var(--brand) 65%,transparent))}
+.wos-hero-live{display:inline-flex;align-items:center;gap:7px;font-family:var(--wos-font-title);font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--brand-light)}
+.wos-hero-live i{width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 10px var(--brand);animation:wos-blink 1.4s ease-in-out infinite}
+@keyframes wos-blink{50%{opacity:.35}}
+@media (max-width:640px){.wos-hero-logo{width:96px;height:96px;right:14px;opacity:.85}}
+
+/* Panel çerçevesi: menü (components/layout/PanelLayout.js) */
+.wos-side{width:248px;flex-shrink:0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--brand-2) 22%,#080A10) 0%,#080A10 34%,#06080C 100%);
+  border-right:1px solid #1A2130;box-shadow:1px 0 0 color-mix(in srgb,var(--brand) 12%,transparent)}
+.wos-brand{position:relative;padding:20px 16px 18px;display:flex;align-items:center;justify-content:space-between}
+.wos-brand::after{content:'';position:absolute;left:16px;right:16px;bottom:0;height:1px;background:linear-gradient(90deg,var(--brand),color-mix(in srgb,var(--brand) 0%,transparent))}
+.wos-brand img{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--brand) 55%,transparent))}
+.wos-nav a{position:relative;display:flex;align-items:center;gap:11px;padding:10px 12px 10px 14px;color:#9C9CA8;text-decoration:none;font-size:13.5px;font-weight:600;transition:background .15s,color .15s}
+.wos-nav a svg{transition:color .15s}
+.wos-nav a:hover{background:rgba(255,255,255,0.03);color:#EDEDF0}
+.wos-nav a:hover svg{color:var(--brand-light)}
+.wos-nav a.on{color:#fff;background:linear-gradient(90deg,color-mix(in srgb,var(--brand) 26%,transparent),color-mix(in srgb,var(--brand) 0%,transparent) 85%)}
+.wos-nav a.on svg{color:var(--brand-light)}
+.wos-nav a.on::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;background:var(--brand);box-shadow:0 0 12px var(--brand)}
+.wos-kicker{padding:16px 18px 8px;font-size:10.5px;color:#6E6E79;letter-spacing:.16em;text-transform:uppercase;font-family:var(--wos-font-title);font-weight:700}
+.wos-top{display:none}
+@media (max-width: 900px){
+  .wos-side{position:fixed;left:0;top:0;z-index:50;transform:translateX(-100%);transition:transform .2s}
+  .wos-side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.6)}
+  .wos-top{display:flex}
+}

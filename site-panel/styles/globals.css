@@ -1,0 +1,385 @@
+/* 4WOS panel stilleri — yıldız logosunun dili: siyah metal zemin, altın yıldız uçları,
+   lacivert ikinci renk, keskin açılı formlar. Ana renk --brand, ikinci renk --brand-2 (lib/brand.js). */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* Başlık yazısı: köşeli, teknik (yerel dosya, Türkçe karakter destekli, OFL lisanslı) */
+@font-face {
+  font-family: 'WOS Display';
+  src: url('/fonts/name/chakra-petch.ttf') format('truetype');
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+:root {
+  --wos-bg: #05070B;
+  --wos-surface: #0C0F16;
+  --wos-surface-2: #121722;
+  --wos-line: #1D2432;
+  --wos-line-2: #2A3346;
+  --wos-text: #ECECEF;
+  --wos-muted: #8C93A3;
+  --wos-cut: 10px;
+  --wos-glow: color-mix(in srgb, var(--brand) 45%, transparent);
+  --wos-font-title: 'WOS Display', 'Inter', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; max-width: 100%; overflow-x: hidden; overflow-x: clip; }
+img, svg { max-width: 100%; }
+body {
+  background: var(--wos-bg);
+  color: var(--wos-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  min-height: 100vh;
+}
+/* Sabit zemin: köşelerde altın ve lacivert ışık + logodaki parçalı halka deseni (orta alan sakin).
+   Yalnız panel sayfalarında çizilir (_app → .wos-backdrop); OBS ekranları şeffaf kalır. */
+.wos-backdrop {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 55% 45% at 100% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 0% 100%, color-mix(in srgb, var(--brand-2) 30%, transparent), transparent 70%),
+    url('/brand/pattern-panel.svg') center / cover no-repeat;
+  opacity: 0.9;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 55% 50%, rgba(0,0,0,0.12) 30%, #000 100%);
+  mask-image: radial-gradient(ellipse 75% 70% at 55% 50%, rgba(0,0,0,0.12) 30%, #000 100%);
+}
+a { color: inherit; }
+h1, h2, .wos-title {
+  font-family: var(--wos-font-title);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+::selection { background: color-mix(in srgb, var(--brand) 70%, transparent); color: #0B0B0E; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--wos-bg); }
+::-webkit-scrollbar-thumb { background: #283042; border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand); }
+
+/* Kart: koyu taş yüzey, üst kenarda ince ışık, sol üst köşede altın açılı işaret */
+.card, .admin-card {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0) 40%),
+    var(--wos-surface);
+  border: 1px solid var(--wos-line);
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.03);
+}
+.card::before, .admin-card::before {
+  content: ''; position: absolute; top: -1px; left: -1px; width: 22px; height: 22px; pointer-events: none;
+  border-top: 2px solid var(--brand); border-left: 2px solid var(--brand);
+  border-top-left-radius: 4px;
+}
+
+/* Düğmeler: açılı köşeler (logodaki harf kesimleri gibi) */
+.btn-primary, .btn-secondary, .btn-danger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 18px; min-height: 38px; border-radius: 0;
+  font-family: var(--wos-font-title); font-weight: 700; font-size: 13.5px; letter-spacing: 0.03em;
+  cursor: pointer; transition: filter 0.15s, transform 0.1s, background 0.15s, border-color 0.15s, color 0.15s;
+  clip-path: polygon(var(--wos-cut) 0, 100% 0, 100% calc(100% - var(--wos-cut)), calc(100% - var(--wos-cut)) 100%, 0 100%, 0 var(--wos-cut));
+ color: var(--brand-ink); }
+.btn-primary {
+  color: #fff; border: none;
+  background: linear-gradient(180deg, var(--brand-light) -60%, var(--brand) 45%, var(--brand-dark) 140%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.25);
+  text-shadow: 0 1px 0 rgba(0,0,0,0.35);
+}
+.btn-primary:hover { filter: brightness(1.15) saturate(1.05); }
+.btn-primary:active { transform: translateY(1px); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.4); transform: none; }
+
+.btn-secondary {
+  color: var(--wos-text);
+  background: var(--wos-surface-2);
+  border: 1px solid var(--wos-line-2);
+}
+.btn-secondary:hover { background: #1C1C22; border-color: color-mix(in srgb, var(--brand) 55%, var(--wos-line-2)); color: #fff; }
+.btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-danger { background: transparent; color: #FF6B6B; border: 1px solid rgba(255,107,107,0.35); }
+.btn-danger:hover { background: rgba(255,107,107,0.08); }
+
+.input {
+  background: #0B0B0E; border: 1px solid var(--wos-line-2); border-radius: 3px; color: var(--wos-text);
+  padding: 10px 12px; font-size: 14px; width: 100%; outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.input:hover { border-color: #3A3A44; }
+.input:focus {
+  border-color: var(--brand); background: #0D0D10;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent), 0 0 18px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.input::placeholder { color: #6E6E79; }
+select.input { cursor: pointer; }
+
+.badge {
+  padding: 2px 8px; border-radius: 2px; font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.6px; display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--wos-font-title);
+}
+.badge-open     { background: #0D2A18; color: #4ADE80; border: 1px solid #166534; }
+.badge-upcoming { background: #0E1E2E; color: #7DD3FC; border: 1px solid #0C4A6E; }
+.badge-ongoing  { background: color-mix(in srgb, var(--brand) 18%, #000); color: var(--brand-light); border: 1px solid color-mix(in srgb, var(--brand) 60%, #000); }
+.badge-closed   { background: #17171C; color: #9A9AA6; border: 1px solid #33333C; }
+.badge-rejected { background: rgba(248,113,113,0.08); color: #F87171; border: 1px solid #7F1D1D; }
+
+/* Panel tabloları */
+.wos-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wos-table th {
+  text-align: left; color: #9A9AA6; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+  padding: 10px 12px; border-bottom: 1px solid color-mix(in srgb, var(--brand) 35%, var(--wos-line));
+  font-family: var(--wos-font-title);
+}
+.wos-table td { padding: 10px 12px; border-bottom: 1px solid #19191E; vertical-align: middle; }
+.wos-table tr:hover td { background: color-mix(in srgb, var(--brand-2) 10%, #0E121B); }
+
+.wos-label { display: block; font-size: 11.5px; color: #A2A2AD; font-weight: 700; margin-bottom: 6px; letter-spacing: .04em; font-family: var(--wos-font-title); text-transform: uppercase; }
+.wos-muted { color: var(--wos-muted); font-size: 13px; }
+
+/* Bölüm başlığı: altın açılı çizgiyle */
+.wos-section-title {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--wos-font-title); font-weight: 700; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #D6D6DC;
+}
+.wos-section-title::before { content: ''; width: 18px; height: 3px; background: var(--brand); transform: skewX(-30deg); box-shadow: 0 0 10px var(--wos-glow); }
+
+/* Giriş ekranı (pages/giris.js) */
+.wos-login{min-height:100vh;display:grid;place-items:center;padding:28px 20px;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse 50% 42% at 50% 30%,color-mix(in srgb,var(--brand) 22%,transparent),transparent 70%),
+    radial-gradient(ellipse 100% 60% at 50% 110%,color-mix(in srgb,var(--brand-2) 45%,transparent),transparent 70%),#04060A}
+.wos-login::before{content:'';position:absolute;inset:0;background:url('/brand/pattern-stage.svg') center/cover no-repeat;opacity:.55;
+  -webkit-mask-image:radial-gradient(ellipse 60% 60% at 50% 45%,transparent 25%,#000 85%);mask-image:radial-gradient(ellipse 60% 60% at 50% 45%,transparent 25%,#000 85%);pointer-events:none}
+.wos-login-inner{position:relative;width:100%;max-width:400px}
+.wos-login-logo{display:block;margin:0 auto -34px;width:190px;height:190px;position:relative;z-index:2;
+  filter:drop-shadow(0 0 28px color-mix(in srgb,var(--brand) 70%,transparent)) drop-shadow(0 12px 30px rgba(0,0,0,.8));animation:wos-logo-in .7s cubic-bezier(.2,.9,.2,1) both}
+.wos-login form{padding:56px 30px 30px;background:linear-gradient(180deg,rgba(18,18,22,.92),rgba(10,10,12,.96));backdrop-filter:blur(6px)}
+.wos-login form::after{content:'';position:absolute;right:-1px;bottom:-1px;width:22px;height:22px;border-right:2px solid var(--brand);border-bottom:2px solid var(--brand);pointer-events:none}
+@keyframes wos-logo-in{from{opacity:0;transform:scale(.85) translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.wos-login-logo{animation:none}}
+
+/* Genel bakış karşılama bandı (pages/panel/index.js) */
+.wos-hero{overflow:hidden;padding:26px 28px;min-height:150px;display:flex;align-items:center;
+  background:linear-gradient(100deg,#0B0E15 0%,#0B0E15 40%,color-mix(in srgb,var(--brand-2) 38%,#0B0E15) 100%)}
+.wos-hero::after{content:'';position:absolute;inset:0;background:url('/brand/pattern-stage.svg') right center/cover no-repeat;opacity:.45;
+  -webkit-mask-image:linear-gradient(90deg,transparent 35%,#000 100%);mask-image:linear-gradient(90deg,transparent 35%,#000 100%);pointer-events:none}
+.wos-hero-logo{position:absolute;right:28px;top:50%;width:150px;height:150px;transform:translateY(-50%);z-index:1;
+  filter:drop-shadow(0 0 26px color-mix(in srgb,var(--brand) 65%,transparent))}
+.wos-hero-live{display:inline-flex;align-items:center;gap:7px;font-family:var(--wos-font-title);font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--brand-light)}
+.wos-hero-live i{width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 10px var(--brand);animation:wos-blink 1.4s ease-in-out infinite}
+@keyframes wos-blink{50%{opacity:.35}}
+@media (max-width:640px){.wos-hero-logo{width:96px;height:96px;right:14px;opacity:.85}}
+
+/* Panel çerçevesi: menü (components/layout/PanelLayout.js) */
+.wos-side{width:248px;flex-shrink:0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--brand-2) 22%,#080A10) 0%,#080A10 34%,#06080C 100%);
+  border-right:1px solid #1A2130;box-shadow:1px 0 0 color-mix(in srgb,var(--brand) 12%,transparent)}
+.wos-brand{position:relative;padding:20px 16px 18px;display:flex;align-items:center;justify-content:space-between}
+.wos-brand::after{content:'';position:absolute;left:16px;right:16px;bottom:0;height:1px;background:linear-gradient(90deg,var(--brand),color-mix(in srgb,var(--brand) 0%,transparent))}
+.wos-brand img{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--brand) 55%,transparent))}
+.wos-nav a{position:relative;display:flex;align-items:center;gap:11px;padding:10px 12px 10px 14px;color:#9C9CA8;text-decoration:none;font-size:13.5px;font-weight:600;transition:background .15s,color .15s}
+.wos-nav a svg{transition:color .15s}
+.wos-nav a:hover{background:rgba(255,255,255,0.03);color:#EDEDF0}
+.wos-nav a:hover svg{color:var(--brand-light)}
+.wos-nav a.on{color:#fff;background:linear-gradient(90deg,color-mix(in srgb,var(--brand) 26%,transparent),color-mix(in srgb,var(--brand) 0%,transparent) 85%)}
+.wos-nav a.on svg{color:var(--brand-light)}
+.wos-nav a.on::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;background:var(--brand);box-shadow:0 0 12px var(--brand)}
+.wos-kicker{padding:16px 18px 8px;font-size:10.5px;color:#6E6E79;letter-spacing:.16em;text-transform:uppercase;font-family:var(--wos-font-title);font-weight:700}
+.wos-top{display:none}
+@media (max-width: 900px){
+  .wos-side{position:fixed;left:0;top:0;z-index:50;transform:translateX(-100%);transition:transform .2s}
+  .wos-side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.6)}
+  .wos-top{display:flex}
+}
+
+/* ═══ 4STAR site paneli — profesyonel katman (2026-12-27) ═══ */
+.sp-shell{display:flex;min-height:100vh}
+.sp-boot{min-height:100vh;display:grid;place-items:center}
+.sp-boot img{width:72px;height:72px;animation:spPulse 1.4s ease-in-out infinite;filter:drop-shadow(0 0 18px color-mix(in srgb,var(--brand) 60%,transparent))}
+@keyframes spPulse{50%{opacity:.45;transform:scale(.94)}}
+.sp-side{background:linear-gradient(180deg,#080A10,#06080C);border-right:1px solid var(--wos-line)}
+.sp-brand-text{font-family:var(--wos-font-title);font-weight:700;font-size:17px;letter-spacing:.05em;color:#F4F4F6;line-height:1.05;display:grid}
+.sp-brand-text small{font-size:10.5px;color:var(--brand-light);letter-spacing:.2em;margin-top:3px}
+.sp-navwrap{flex:1;overflow-y:auto;padding:6px 0 10px}
+.sp-nav{display:grid;gap:2px;padding:0 10px 0 0}
+.sp-nav a span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-count{background:linear-gradient(180deg,#F2CD55,#D4A22E);color:#14100A;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;box-shadow:0 0 12px color-mix(in srgb,var(--brand) 45%,transparent)}
+.sp-side-foot{padding:14px;border-top:1px solid var(--wos-line)}
+.sp-user{display:flex;align-items:center;gap:10px}
+.sp-user .n{font-size:13px;font-weight:600;color:#E8EAF0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-user .r{font-size:11.5px;color:#7C8394}
+.sp-avatar{width:34px;height:34px;flex-shrink:0;display:grid;place-items:center;font-weight:800;color:#14100A;background:linear-gradient(135deg,#F2CD55,#8A6414);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.sp-iconbtn{background:none;border:1px solid transparent;color:#A4ABBA;cursor:pointer;display:inline-grid;place-items:center;width:36px;height:36px;border-radius:8px;transition:.15s}
+.sp-iconbtn:hover{color:#fff;border-color:var(--wos-line-2);background:rgba(255,255,255,.03)}
+.sp-btn{display:inline-flex;align-items:center;gap:7px;text-decoration:none}
+.sp-scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45;backdrop-filter:blur(2px)}
+.sp-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.sp-topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:12px;padding:10px 22px;background:rgba(6,8,12,.82);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--brand) 22%,var(--wos-line))}
+.sp-page{width:100%;max-width:1240px;margin:0 auto;padding:26px 22px 110px}
+.sp-pagehead{display:flex;gap:14px;align-items:center;margin-bottom:22px}
+.sp-pagehead h1{font-size:24px;color:#F4F4F6;letter-spacing:.02em;line-height:1.15}
+.sp-pagehead p{color:var(--wos-muted);font-size:13.5px;margin-top:4px;max-width:760px}
+.sp-pagehead-ic{width:46px;height:46px;flex-shrink:0;display:grid;place-items:center;color:var(--brand-light);background:color-mix(in srgb,var(--brand) 12%,#0C0F16);border:1px solid color-mix(in srgb,var(--brand) 40%,transparent);clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);box-shadow:inset 0 0 18px color-mix(in srgb,var(--brand) 15%,transparent)}
+.sp-fade{animation:spFade .28s ease both}
+@keyframes spFade{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.sp-fade,.sp-boot img{animation:none}}
+
+/* Arama */
+.sp-gsearch{position:relative;flex:1;max-width:560px;display:flex;align-items:center;gap:8px;background:#0C0F16;border:1px solid var(--wos-line-2);border-radius:10px;padding:0 10px;color:#7C8394;transition:.15s}
+.sp-gsearch:focus-within{border-color:color-mix(in srgb,var(--brand) 60%,var(--wos-line-2));box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
+.sp-gsearch input{flex:1;min-width:0;background:none;border:0;outline:0;color:#ECECEF;padding:10px 0;font:inherit;font-size:13.5px}
+.sp-gsearch kbd{font-size:10.5px;border:1px solid var(--wos-line-2);border-radius:5px;padding:2px 6px;color:#7C8394;font-family:inherit;white-space:nowrap}
+.sp-gsearch-drop{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#0C0F16;border:1px solid var(--wos-line-2);border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:6px;max-height:420px;overflow-y:auto;z-index:60}
+.sp-gsearch-drop button{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;background:none;border:0;color:#E8EAF0;padding:9px 10px;border-radius:7px;cursor:pointer;font:inherit}
+.sp-gsearch-drop button b{font-size:13.5px}
+.sp-gsearch-drop button span:not(.badge){grid-column:1;font-size:12px;color:#7C8394}
+.sp-gsearch-drop button .badge{grid-row:1/3;grid-column:2;align-self:center}
+.sp-gsearch-drop button.on{background:color-mix(in srgb,var(--brand) 14%,transparent)}
+.sp-gsearch-drop p{padding:12px;color:#7C8394;font-size:13px}
+
+/* Kartlar, araç çubuğu, sekme hapları */
+.sp-card{padding:18px}
+.sp-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.sp-card-head h3{font-size:15px;color:#F4F4F6;font-family:var(--wos-font-title);letter-spacing:.02em}
+.sp-desc{margin:-4px 0 14px;font-size:13px;line-height:1.55}
+.sp-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.sp-pills button{background:#0C0F16;border:1px solid var(--wos-line-2);color:#A4ABBA;padding:7px 13px;border-radius:999px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:.15s}
+.sp-pills button:hover{color:#fff;border-color:#3A4458}
+.sp-pills button.on{background:linear-gradient(180deg,#F2CD55,#D4A22E);color:#14100A;border-color:transparent}
+.sp-toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.sp-toolbar-right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.sp-search-in{position:relative;flex:1;min-width:220px;max-width:380px}
+.sp-search-in svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#6E6E79;pointer-events:none}
+.sp-search-in .input{padding-left:34px;width:100%}
+.sp-inline{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#C8CCD6;cursor:pointer}
+.sp-selectall{margin-bottom:10px}
+.sp-check{width:17px;height:17px;accent-color:var(--brand);cursor:pointer;flex-shrink:0}
+.sp-item{border:1px solid #1E2433;border-radius:12px;padding:14px;display:grid;gap:10px;background:rgba(255,255,255,.012);transition:border-color .15s,background .15s}
+.sp-item:hover{border-color:#2C3548}
+.sp-item.sel{border-color:color-mix(in srgb,var(--brand) 60%,transparent);background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.sp-logo{width:54px;height:54px;object-fit:contain;border-radius:10px;background:#0A0D14;border:1px solid #1E2433}
+.sp-logo.ph{display:block}
+.sp-star{display:inline-flex;color:var(--brand-light);vertical-align:-1px}
+.sp-contact{font-size:13px;display:flex;gap:16px;flex-wrap:wrap;background:#0A0D14;padding:9px 12px;border-radius:8px;border:1px solid #171C28}
+.sp-contact a{color:var(--brand-light);text-decoration:none}
+.sp-contact a:hover{text-decoration:underline}
+.sp-chip{border:1px solid #26262C;border-radius:6px;padding:3px 8px}
+.sp-link{background:none;border:0;color:var(--brand-light);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:0}
+.sp-link:hover{text-decoration:underline}
+.sp-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px}
+.sp-table-click tbody tr{cursor:pointer}
+.sp-table-click tbody tr:hover td{background:rgba(255,255,255,.025)}
+.sp-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.sp-kv div{display:grid;gap:2px;background:#0A0D14;border:1px solid #171C28;border-radius:8px;padding:9px 11px}
+.sp-kv span{font-size:11.5px;color:#7C8394}
+.sp-kv b{font-size:13.5px;font-weight:600;word-break:break-word}
+.sp-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #1E2433;border-radius:8px;margin-bottom:6px}
+.sp-row .btn-secondary,.sp-row .btn-danger{padding:6px 10px}
+
+/* Toplu işlem çubuğu */
+.sp-bulk{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;background:#0E121B;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.4);padding:10px 14px;border-radius:14px;animation:spUp .2s ease both;max-width:calc(100vw - 24px)}
+.sp-bulk b{color:var(--brand-light);font-size:13.5px}
+.sp-bulk-actions{display:flex;gap:6px;flex-wrap:wrap}
+@keyframes spUp{from{opacity:0;transform:translate(-50%,10px)}}
+
+/* Genel bakış */
+.sp-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sp-stat{position:relative;text-align:left;display:grid;gap:4px;padding:16px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0) 60%),#0C0F16;border:1px solid var(--wos-line);border-radius:12px;color:inherit;font:inherit;cursor:pointer;transition:transform .15s,border-color .15s;overflow:hidden}
+.sp-stat:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--brand) 45%,var(--wos-line))}
+.sp-stat.hot{border-color:color-mix(in srgb,var(--brand) 65%,transparent);box-shadow:inset 0 0 30px color-mix(in srgb,var(--brand) 10%,transparent)}
+.sp-stat.hot::after{content:'';position:absolute;top:14px;right:14px;width:8px;height:8px;border-radius:50%;background:var(--brand-light);box-shadow:0 0 10px var(--brand-light);animation:spPulse 1.6s infinite}
+.sp-stat-ic{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;color:var(--brand-light);background:color-mix(in srgb,var(--brand) 12%,transparent);margin-bottom:6px}
+.sp-stat-label{font-size:12.5px;color:#9AA1B0}
+.sp-stat-value{font-family:var(--wos-font-title);font-size:28px;color:#F6F6F8;line-height:1.1}
+.sp-stat-sub{font-size:12px;color:#6E7585}
+.sp-cols{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.sp-cols.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sp-todo{list-style:none;display:grid;gap:8px}
+.sp-todo li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;background:#0A0D14;border:1px solid #1E2433;font-size:13.5px}
+.sp-todo li svg{color:#F2CD55;flex-shrink:0}
+.sp-todo li span{flex:1}
+.sp-todo li.danger{border-color:#7F1D1D;background:rgba(248,113,113,.06)}
+.sp-todo li.danger svg{color:#F87171}
+.sp-ok{display:flex;gap:8px;align-items:center;color:#4ADE80;font-size:13.5px}
+.sp-quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sp-quick button{display:grid;justify-items:start;gap:8px;padding:13px;background:#0A0D14;border:1px solid #1E2433;border-radius:10px;color:#E8EAF0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
+.sp-quick button svg{color:var(--brand-light)}
+.sp-quick button:hover{border-color:color-mix(in srgb,var(--brand) 50%,#1E2433);background:color-mix(in srgb,var(--brand) 6%,#0A0D14)}
+.sp-quick button.on{border-color:#7F1D1D;color:#FCA5A5}
+.sp-quick button.on svg{color:#F87171}
+.sp-recent{list-style:none;display:grid}
+.sp-recent li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #171C28}
+.sp-recent li:first-child{border-top:0}
+.sp-recent img,.sp-recent .ph{width:32px;height:32px;border-radius:7px;object-fit:contain;background:#0A0D14;flex-shrink:0}
+.sp-recent .t{flex:1;min-width:0;display:grid}
+.sp-recent .t b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-recent .t span{font-size:11.5px;color:#7C8394;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-recent .r{display:grid;justify-items:end;gap:3px;font-size:11px}
+.sp-feed{list-style:none;display:grid}
+.sp-feed li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid #171C28;font-size:13px}
+.sp-feed li:first-child{border-top:0}
+.sp-feed .dot{width:7px;height:7px;border-radius:50%;background:var(--brand);flex-shrink:0;transform:translateY(-1px)}
+.sp-feed li div{flex:1;min-width:0}
+.sp-feed .when{font-size:11.5px;white-space:nowrap}
+.sp-alert{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:10px;font-size:13.5px}
+.sp-alert span{flex:1}
+.sp-alert.danger{background:rgba(248,113,113,.08);border:1px solid #7F1D1D;color:#FCA5A5}
+.sp-skeleton-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.sp-skel{height:120px;border-radius:12px;background:linear-gradient(90deg,#0C0F16,#141924,#0C0F16);background-size:200% 100%;animation:spSk 1.2s linear infinite}
+@keyframes spSk{to{background-position:-200% 0}}
+
+/* İçerik ayarları */
+.sp-content{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}
+.sp-subnav{position:sticky;top:76px;display:grid;gap:2px;background:#0A0D14;border:1px solid var(--wos-line);border-radius:12px;padding:6px}
+.sp-subnav button{position:relative;text-align:left;background:none;border:0;color:#A4ABBA;font:inherit;font-size:13px;font-weight:500;padding:9px 12px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+.sp-subnav button:hover{color:#fff;background:rgba(255,255,255,.03)}
+.sp-subnav button.on{color:#fff;background:color-mix(in srgb,var(--brand) 16%,transparent);box-shadow:inset 3px 0 0 var(--brand)}
+.sp-dot-red{width:8px;height:8px;border-radius:50%;background:#F87171;box-shadow:0 0 8px #F87171}
+.sp-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sp-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sp-grid-row{display:grid;grid-template-columns:1fr 2fr auto;gap:8px}
+.sp-grid-row.four{grid-template-columns:120px 1fr 1.4fr auto}
+.sp-pkg{display:grid;grid-template-columns:160px 1fr 2fr auto;gap:8px;align-items:start}
+.sp-mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55}
+.sp-switch-row{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0A0D14;border:1px solid #1E2433;border-radius:10px}
+.sp-switch-row span{display:grid;gap:2px;font-size:13.5px}
+.sp-switch-row small{font-size:12px;color:#7C8394}
+.sp-switch{position:relative;width:42px;height:24px;flex-shrink:0;border-radius:999px;background:#232A38;border:1px solid #2F3849;cursor:pointer;transition:.18s;padding:0}
+.sp-switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#8C93A3;transition:.18s}
+.sp-switch.on{background:linear-gradient(180deg,#F2CD55,#D4A22E);border-color:transparent}
+.sp-switch.on::after{left:20px;background:#14100A}
+.sp-switch.danger.on{background:#DC2626}
+.sp-switch.danger.on::after{background:#fff}
+.sp-switch:focus-visible{outline:2px solid var(--brand-light);outline-offset:2px}
+.sp-savebar{position:fixed;left:50%;bottom:18px;transform:translate(-50%,140%);z-index:65;display:flex;align-items:center;gap:10px;background:#0E121B;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);box-shadow:0 18px 50px rgba(0,0,0,.65);padding:10px 12px 10px 16px;border-radius:14px;transition:transform .25s ease;max-width:calc(100vw - 24px)}
+.sp-savebar.show{transform:translate(-50%,0)}
+.sp-savebar span{font-size:13px;color:var(--brand-light);font-weight:600;margin-right:6px}
+
+@media (min-width:901px){.sp-page{padding-left:30px;padding-right:30px}}
+@media (max-width:1100px){.sp-stats,.sp-skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-cols,.sp-cols.three{grid-template-columns:1fr}}
+@media (max-width:900px){
+  .sp-content{grid-template-columns:1fr}
+  .sp-subnav{position:static;display:flex;overflow-x:auto;scrollbar-width:none}
+  .sp-subnav button{white-space:nowrap;flex-shrink:0}
+  .sp-topbar{padding:8px 12px}
+  .sp-page{padding:18px 14px 110px}
+}
+@media (max-width:640px){
+  .sp-grid2,.sp-grid3,.sp-grid-row,.sp-grid-row.four,.sp-pkg{grid-template-columns:1fr}
+  .sp-gsearch kbd{display:none}
+  .sp-pagehead h1{font-size:20px}
+  .sp-stat-value{font-size:24px}
+  .sp-toolbar-right{margin-left:0;width:100%}
+}
+.sp-iconbtn.wos-top{display:none}
+a.btn-secondary,a.btn-primary,a.btn-danger{text-decoration:none}
+.sp-card textarea.input:not(.sp-mono),.sp-item textarea.input{font-family:inherit}
+@media (max-width:900px){.sp-iconbtn.wos-top{display:inline-grid}}
+
+/* Mavi tik */
+.sp-item.verified{border-color:rgba(29,155,240,.35)}
+.sp-item.verified.sel{border-color:color-mix(in srgb,var(--brand) 60%,transparent)}
+.sp-tickbtn{border-color:rgba(29,155,240,.55)!important;color:#9FD3FA!important}
+.btn-secondary svg,.btn-primary svg{vertical-align:-0.15em}

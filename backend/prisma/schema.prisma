@@ -1,0 +1,1855 @@
+generator client {
+  provider      = "prisma-client-js"
+  // "native" = yerel geliştirme (Windows/Mac); "linux-musl-openssl-3.0.x" = Docker
+  // (node:20-alpine, OpenSSL 3.x). binaryTargets olmadan Prisma Alpine'ta yanlış
+  // varsayılan (OpenSSL 1.1.x) engine üretiyor ve container'da hiçbir DB
+  // sorgusu çalışmıyor ("libssl.so.1.1: No such file or directory").
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  // Test suite ayrı bir DATABASE_URL (test.db) ile çalışabilsin diye env'e bağlandı
+  // (Faz 7) — .env'de DATABASE_URL yoksa varsayılan olarak esports.db kullanılır.
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                     String    @id @default(uuid())
+  username               String    @unique
+  email                  String    @unique
+  password               String
+  role                   String    @default("USER")
+  avatar                 String?
+  bio                    String?
+  // 2026-08-14 — Discord/Twitch "hesap bağlama" (kullanıcı isteği). Eskiden
+  // discordTag/twitchName SADECE elle yazılan düz metindi — artık gerçek OAuth
+  // ile bağlanınca otomatik doluyor, gösterilen isim bu ikisi (username/tag
+  // değil). discordId/twitchId'nin @unique olması "aynı Discord/Twitch hesabı
+  // iki farklı hesaba bağlanamaz" kuralını DB seviyesinde garanti eder —
+  // routes/auth.js link callback'i ayrıca kullanıcı dostu bir hata mesajıyla
+  // bu durumu YAKALAR (unique constraint'e çarpıp 500 vermeden önce).
+  discordId              String?   @unique
+  discordTag             String?
+  twitchId               String?   @unique
+  twitchName             String?
+  // 2026-08-14 — Hareketli avatar çerçeveleri (kullanıcı isteği: "kilitli
+  // olacak, belli görevlerle açılacak, adminlere hepsi açık olacak"). Bu alan
+  // sadece o an TAKILI/seçili çerçevenin slug'ı — SAHİP OLUNAN çerçeveler
+  // UserAvatarFrame'de ayrı tutuluyor (Badge/UserBadge ile birebir aynı
+  // desen). ADMIN/SUPER_ADMIN sahiplik kaydı olmadan HERHANGİ bir slug'ı
+  // buraya yazabilir (bkz. routes/users.js PATCH /me/avatar-frame) — "hepsi
+  // açık" kuralı DB'de ayrı satır gerektirmeden, sadece yetki kontrolüyle.
+  avatarFrame            String?
+  // 2026-08-23 — Nitro paritesi Faz 1 ("Hızlı Kazanımlar"): profil kapak
+  // fotoğrafı (herkes yükleyebilir, /uploads/banners/*) ve profil ismi rengi
+  // (nameColor — SADECE aktif üyeliği olanlar ayarlayabilir, bkz.
+  // routes/users.js PATCH /me — üyelik badge'iyle AYNI "her render'da canlı
+  // kontrol" mantığı: değer kalıcı ama sadece membership.status==='ACTIVE'
+  // iken render edilir).
+  bannerUrl              String?
+  nameColor              String?
+  // Nitro paritesi Faz 4 — sadece o an TAKILI/seçili efektin slug'ı,
+  // avatarFrame ile BİREBİR AYNI desen (sahiplik UserProfileEffect'te ayrı).
+  profileEffect          String?
+  // 2026-12-01 — İsim Stüdyosu (mağazada satılan isim stilleri, NameStyle slug'ları; sahiplik UserNameStyle)
+  nameEffect             String?
+  nameFont               String?
+  nameIcon               String?
+  // 2026-08-26 — Spotify "Şu An Dinliyor" (madde 10). Access/refresh token
+  // lib/crypto.js encryptField() ile şifreli (TCKN/IBAN'la AYNI mekanizma) —
+  // asla düz metin saklanmaz. spotifyIsPlaying/Track/Artist/AlbumArt CANLI
+  // sorgunun (routes/spotify.js GET /now-playing/:userId) önbelleği — global
+  // bir arka plan taraması YOK, sadece o an bakılan profil sorgulanıyor
+  // (kullanıcı isteği: "anlık olsun, gecikmeli olmasın").
+  spotifyAccessTokenEnc  String?
+  spotifyRefreshTokenEnc String?
+  spotifyTokenExpiresAt  DateTime?
+  spotifyConnectedAt     DateTime?
+  showSpotifyActivity    Boolean   @default(true)
+  spotifyIsPlaying       Boolean   @default(false)
+  spotifyTrackName       String?
+  spotifyArtistName      String?
+  spotifyAlbumArt        String?
+  spotifyUpdatedAt       DateTime?
+  // TETO karşılaştırması FAZ 1 — profil genişletmesi (additive, hepsi nullable).
+  firstName              String?
+  lastName               String?
+  showRealName           Boolean   @default(false) // false: sadece username herkese açık
+  birthDate              DateTime?
+  country                String?
+  countryChangedAt       DateTime? // 90 günlük bekleme kuralı bunun üzerinden hesaplanır
+  // Çoklu Dil Sistemi Faz 1 (2026-08-29) — ISO 639-1 kodu ("tr","en","de","fr",
+  // "es","ru", gelecekte "ar" vb.). Kayıt olurken/varsayılan "tr". Giriş yapmış
+  // kullanıcı başka cihazdan girince bu değer öncelikli okunur (bkz.
+  // frontend/lib/i18n.js, mobile/src/lib/i18n.js) — giriş yapmamışken
+  // cihaz/tarayıcı dili + localStorage kullanılır.
+  preferredLanguage      String    @default("tr")
+  tcknEncrypted          String? // AES-256-GCM şifreli (lib/crypto.js) — TeamPaymentMethod.tckn ile aynı desen
+  // AŞAMA 2 (admin panel gap-analiz) — telefon alanı önceden şemada hiç yoktu.
+  // SMS doğrulama akışı (kod gönderme) AŞAMA 20/21'e bırakıldı — bu alan şimdilik
+  // sadece kullanıcının kendi girdiği numarayı + admin'in doğrulama durumunu tutar.
+  phone                  String?
+  phoneVerified          Boolean   @default(false)
+  eloScore               Int       @default(1000)
+  ladderRating           Int       @default(1000) // 2026-11-22 Paket 3 — 7/24 Ladder (turnuva ELO'sundan ayrı)
+  tokenVersion           Int       @default(0)
+  isVerified             Boolean   @default(false)
+  // 2026-08-13 — profildeki (eskiden isVerified'a bağlı, herkeste görünen)
+  // turuncu tikin yerine geçti. SADECE admin/süper admin onayıyla true olur
+  // (bkz. BlueTickRequest + routes/blueTick.js PATCH /admin/:id) — isVerified
+  // gibi otomatik/e-posta doğrulamasına bağlı DEĞİL.
+  isBlueTick             Boolean   @default(false)
+  isBanned               Boolean   @default(false)
+  banReason              String?
+  lastIp                 String?
+  // Yol haritası Faz 2, #20 — lastIp ile AYNI desen/güncelleme noktaları (routes/auth.js)
+  lastDeviceFingerprint  String?
+  verifyToken            String?
+  verifyTokenExpiry      DateTime?
+  verifyCode             String?
+  verifyCodeExpiry       DateTime?
+  loginCode              String?
+  loginCodeExpiry        DateTime?
+  resetToken             String?
+  resetTokenExpiry       DateTime?
+  pubgPlayerId           String?
+  pubgUsername           String?
+  pubgVerified           Boolean   @default(false)
+  // Uçtan uca denetim Bulgu #5 (2026-09-11) — pubgVerified'DAN KASITLI
+  // OLARAK AYRI: pubgVerified sadece "bu PUBG ID RapidAPI'de VAR/hâlâ var"
+  // anlamına gelir (bkz. yukarısı, pubgReverifyEngine periyodik olarak bunu
+  // günceller), HESABIN GERÇEK SAHİBİ tarafından bağlandığının kanıtı DEĞİL.
+  // pubgOwnershipVerified ise kullanıcının PUBG in-game adına geçici bir
+  // kodu ekleyip bunu kanıtladığı GERÇEK sahiplik doğrulamasını temsil eder
+  // (bkz. routes/users.js /me/pubg-id/verify/*). Var olan pubgVerified'ın
+  // anlamını/admin panel-dashboard davranışını DEĞİŞTİRMEMEK için ayrı alan.
+  pubgOwnershipVerified  Boolean   @default(false)
+  // PUBG otomatik yeniden-doğrulama (24 saatte bir tam çevrim) — kuyruk bu
+  // alanla yönetilir, ayrı bir queue/Redis altyapısı gerekmez (bkz.
+  // backend/lib/pubgReverifyEngine.js). pubgFailStreak SADECE gerçek "ID
+  // bulunamadı" (404) sonuçlarını sayar, geçici API hatalarını (429/timeout)
+  // SAYMAZ — böylece RapidAPI'nin geçici kesintisi masum kullanıcıyı
+  // cezalandırmaz.
+  lastPubgCheckAt        DateTime?
+  nextPubgCheckAt        DateTime?
+  pubgFailStreak         Int       @default(0)
+  totpSecret             String? // Google Authenticator gizli anahtarı
+  totpEnabled            Boolean   @default(false) // TOTP aktif mi
+  // AŞAMA 6a: Finans yetkisini genel admin yetkisinden ayırır — sadece role=ADMIN
+  // için anlamlıdır (SUPER_ADMIN her zaman geçer, role=ADMIN ise bu bayrak
+  // olmadan withdrawal/refund/publish-result/wallet-adjust gibi para hareketi
+  // endpoint'lerine erişemez). Migration'da mevcut ADMIN'lere true set edilir
+  // (kırılma olmasın diye), SUPER_ADMIN sonradan seçici olarak geri alabilir.
+  financeAccess          Boolean   @default(false)
+  // AŞAMA 6 (e-posta bildirim sistemi) — geçici kısıtlama (ör. chat/turnuva
+  // kaydı gibi belirli işlemlerden men) kalıcı isBanned'den AYRI tutulur ki
+  // ACCOUNT_RESTRICTED (geçici) ve ACCOUNT_BANNED (kalıcı) mailleri anlamlı
+  // olsun. Süresi geçmiş bir restrictedUntil, "artık kısıtlı değil" demektir —
+  // ayrı bir boolean/cron temizliği GEREKMEZ, her kontrol noktası
+  // `restrictedUntil > now()` şeklinde anlık karşılaştırır.
+  restrictedUntil        DateTime?
+  // Faz 13 — oyuncu kendi isteğiyle hesabını dondurabilir/silinmesini talep
+  // edebilir (admin incelemeli kuyruk, bkz. AccountActionRequest). isFrozen
+  // isBanned ile AYNI etkiyle protect'te reddedilir ama admin PATCH
+  // /admin/users/:id ile geri açabilir (ban gibi cezai değil, kullanıcı
+  // tercihi). deletedAt dolduğunda hesap KVKK/AML gereği fiziksel silinmez —
+  // PII alanları anonimleştirilir, mali/hukuki kayıtlar (Registration,
+  // Withdrawal, AdminLog, LegalAcceptance vb.) userId üzerinden SAKLANIR.
+  isFrozen               Boolean   @default(false)
+  // 2026-11-21 — Otomatik küfür moderasyonunun verdiği GLOBAL sohbet
+  // susturması (oda sohbeti, DM, hub). Oda bazlı RoomMember.isMuted ve hub
+  // bazlı HubMember.mutedUntil'den AYRI ve bağımsız. Destek sohbeti etkilenmez.
+  chatMutedUntil         DateTime?
+  // 2026-11-21 — "Son görülme". lib/presence.js tarafından son socket bağlantısı
+  // kopunca + middleware/auth.js protect'te (en fazla dakikada bir) güncellenir.
+  lastSeenAt             DateTime?
+  // 2026-11-21 — Gizlilik ayarları (routes/privacy.js).
+  // showOnlineStatus=false → başkaları "çevrimiçi"/"son görülme" göremez.
+  // dmPolicy: EVERYONE | MUTUAL (varsayılan, eski davranış) | NONE.
+  // privateProfile=true → istatistik/kariyer/turnuva geçmişi sadece karşılıklı takipleşilenlere.
+  showOnlineStatus       Boolean   @default(true)
+  dmPolicy               String    @default("MUTUAL")
+  privateProfile         Boolean   @default(false)
+  // 2026-11-21 Özellik Paketi 2 —
+  // Üyelik deneme süresi: hesap başına BİR kez (lib/membership.js startTrial).
+  membershipTrialUsedAt  DateTime?
+  // Sessiz saatler: bu aralıkta (İstanbul saati, saat cinsinden 0-23) push
+  // bildirimi GÖNDERİLMEZ (uygulama içi bildirim yine yazılır). Başlangıç >
+  // bitiş ise gece yarısını kapsar (ör. 23 → 8). Bkz. lib/quietHours.js.
+  quietHoursEnabled      Boolean   @default(false)
+  quietHoursStart        Int       @default(23)
+  quietHoursEnd          Int       @default(8)
+  // Maç hatırlatıcı push'u (lib/matchReminderEngine.js) — kapatılabilir.
+  matchReminderPush      Boolean   @default(true)
+  // Profil vitrini — JSON: {achievements:[{title,detail}], badgeIds:[], clips:[{title,url}]}.
+  // Ücretsiz 3, üyelere 6 öğe (lib/showcase.js).
+  showcase               String?
+  // Kimlik doğrulaması (NVİ TC Kimlik doğrulama servisi ile, lib/identityVerification.js).
+  // Ödüllü turnuvalarda zorunlu tutulabilir (Tournament.requireIdentityVerification).
+  identityVerifiedAt     DateTime?
+  // 2026-12-01 — NVİ servisine ulaşılamazsa başvuru yönetici incelemesine düşer
+  // (lib/identityVerification.js, routes/identityReview.js). PENDING | REJECTED | null.
+  identityReviewStatus   String?
+  identityReviewAt       DateTime? // başvuru zamanı
+  identityBirthYear      Int? // sadece inceleme için; onay/red sonrası silinir
+  identityReviewNote     String? // red sebebi (kullanıcıya gösterilir)
+  deletedAt              DateTime?
+  // Kullanıcı geri bildirimi (2026-07-14) — "herkesin bireysel cüzdanı olacak,
+  // profilinde, başkasına görünmeyecek". Takım/Org walletBalanceKurus ile aynı
+  // desen: TOPLAM bakiye tek doğruluk kaynağı, kullanılabilir bakiye
+  // (walletBalanceKurus - reservedBalanceKurus) her istekte anlık hesaplanır.
+  // Takım turnuvası kazançları HÂLÂ Team cüzdanına gider (kaptan çeker) —
+  // buraya sadece bireysel/solo turnuva kazançları düşer.
+  walletBalanceKurus     Int       @default(0)
+  reservedBalanceKurus   Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  teamMembers                  TeamMember[]
+  notifications                Notification[]            @relation("NotificationRecipient")
+  sentNotifications            Notification[]            @relation("NotificationSender")
+  xp                           Int                       @default(0) // Yol haritası Faz 4, #17 — seviye lib/missionEngine.js'de xp'den TÜRETİLİR, ayrı alan yok
+  // Yol haritası Faz 4, #4 — "Referans (Davet Et) Programı". Kod tembel
+  // üretilir (ilk /me/referral çağrısında) — kayıt sırasında herkese kod
+  // basmak yerine sadece fiilen kullanacak kullanıcıya yazma maliyeti çıkarır.
+  referralCode                 String?                   @unique
+  // Ürün yol haritası — Faz 6, #47 "API Erişim Katmanı". Üçüncü
+  // parti geliştiriciler (Discord botları vb.) için — orgDesktopKey/
+  // analyticsApiKey ile AYNI hash-only desen. "Ücretli" YENİ bir ödeme akışı
+  // GEREKTİRMEDİ (v1'de yok) — sabit bir ücretsiz kota ile başlar, admin
+  // gerekirse kotayı manuel yükseltir/anahtarı devre dışı bırakır.
+  developerApiKeyHash          String?                   @unique
+  developerApiKeyLabel         String?
+  developerApiKeyCreatedAt     DateTime?
+  developerApiLastUsedAt       DateTime?
+  developerApiRequestCount     Int                       @default(0)
+  developerApiRateLimitPerHour Int                       @default(60)
+  developerApiKeyActive        Boolean                   @default(true) // admin moderasyonu — kötüye kullanım tespit edilirse anahtar silinmeden devre dışı bırakılabilir
+  broadcastOperatorProfile     BroadcastOperatorProfile? // Yol haritası Faz 6, #48
+  adminLogs                    AdminLog[]
+  orgMemberships               OrgMember[]
+  // Faz 10 — personel departman ataması (opsiyonel, SUPPORT_SUPERVISOR_ROLES atar).
+  departmentId                 String?
+  broadcastMatchPlayers        BroadcastMatchPlayer[]
+  broadcastPermissions         BroadcastPermission[]
+  // 2026-12-01 Paket 5 — takip / haber ver / anket / organizatör puanı / uygulama hata kaydı
+
+  @@index([lastIp]) // Multi-account kontrolü (kayıt + auth)
+  @@index([pubgPlayerId]) // PUBG ID tekrar kontrolü — BİLEREK @unique DEĞİL:
+  // admin "PUBG Doğrulama Merkezi" panelinin çakışan-ID tespit özelliği
+  // (bkz. tests/pubgVerificationCenter3.integration.test.js) DB'de birden
+  // fazla kullanıcının aynı pubgPlayerId'ye sahip olabileceğini varsayıyor —
+  // sert bir @unique kısıtı bu özelliği kırar. Yazma yolundaki yarış durumu
+  // (Uçtan uca denetim Bulgu #2) bunun yerine routes/auth.js (/register)
+  // ve routes/users.js (/me/pubg-id) içindeki $transaction ile kapatıldı —
+  // SQLite tek-yazarlı olduğu için eşzamanlı iki transaction otomatik
+  // serileşir, ikinci transaction'ın kendi iç findFirst'ü ilkinin commit
+  // ettiği veriyi görür.
+  @@index([nextPubgCheckAt]) // Yeniden-doğrulama kuyruk sorgusu
+  @@index([verifyToken]) // E-posta doğrulama token arama
+  @@index([resetToken]) // Şifre sıfırlama token arama
+  @@index([loginCode]) // Login kodu doğrulama
+}
+
+model Game {
+  id                  String                 @id @default(uuid())
+  name                String                 @unique
+  slug                String                 @unique
+  logo                String?
+  banner              String?
+  description         String?
+  isActive            Boolean                @default(true)
+  createdAt           DateTime               @default(now())
+  tournaments         Tournament[]
+}
+
+model Team {
+  id                   String                @id @default(uuid())
+  name                 String                @unique
+  slug                 String                @unique
+  logo                 String?
+  banner               String?
+  description          String?
+  isActive             Boolean               @default(true)
+  isRecruiting         Boolean               @default(false) // TETO karşılaştırması FAZ 4 — "Oyuncu Arıyor" filtresi
+  totalPoints          Int                   @default(0)
+  totalKills           Int                   @default(0)
+  totalWins            Int                   @default(0)
+  // NOT: PostgreSQL'e geçince Decimal kullanılabilir. R2-2: walletBalance (Float,
+  // GEÇİŞ ALANI) kaldırıldı — walletBalanceKurus tek doğruluk kaynağı; TL gösterimi
+  // gereken her yerde lib/money.js:kurusToTl() ile hesaplanır.
+  //
+  // R2-3 (denetim bulgusu — "totalBalanceKurus" netleştirmesi): checklist'in
+  // istediği "totalBalanceKurus" ayrı bir alan DEĞİLDİR — walletBalanceKurus
+  // zaten bu kavramın karşılığıdır (TOPLAM bakiye — rezerve edilmiş payı da
+  // içerir). Üç bakiye kavramı:
+  //   • walletBalanceKurus   → TOPLAM bakiye (bu alan, "totalBalanceKurus" ile eşanlamlı)
+  //   • reservedBalanceKurus → bekleyen withdrawal talepleri için ayrılmış pay
+  //   • availableBalanceKurus → KULLANILABİLİR bakiye — AYRI BİR SÜTUN OLARAK
+  //     SAKLANMAZ (bilinçli tasarım kararı: tek doğruluk kaynağını korumak için
+  //     her zaman walletBalanceKurus - reservedBalanceKurus olarak anlık
+  //     hesaplanır). Bkz. routes/teams.js GET /:id/wallet ve
+  //     routes/organizations.js GET /me/wallet — ikisi de bu üç değeri birlikte
+  //     response'ta döndürür.
+  walletBalanceKurus   Int                   @default(0) // TOPLAM bakiye — asıl doğruluk kaynağı ("totalBalanceKurus")
+  reservedBalanceKurus Int                   @default(0) // bekleyen withdrawal talepleri için rezerve edilmiş pay
+  // AŞAMA 1 (admin panel gap-analiz) — takım yönetimi paneli için eklendi
+  tag                  String? // kısa takım etiketi (ör. "WOS")
+  // 2026-08-12 (mobil denetim Faz H) — takım detay header pill'i için,
+  // User.country'nin (satır 32) basit metin deseniyle aynı, ayrı bir
+  // ülke-doğrulama/format kısıtı yok.
+  country              String?
+  // game/maxMembers (2026-08-12, Faz H) — BİLİNÇLİ OLARAK sadece bilgilendirme
+  // amaçlı: takımlar kasıtlı olarak oyun-bağımsız tasarlanmış (bir takım farklı
+  // oyunlardaki turnuvalara kayıt olabiliyor), bu iki alan hiçbir kayıt/davet
+  // akışını KISITLAMIYOR — sadece Takımlar listesinde/kartında ve "X/Y üye"
+  // gösteriminde görsel bir etiket. Zorlayıcı bir kural haline getirmek ayrı,
+  // daha büyük bir ürün kararı (mevcut çoklu-oyun esnekliğini kırabilir).
+  game                 String?
+  maxMembers           Int?
+  isVerified           Boolean               @default(false)
+  // 2026-08-13 — User.isBlueTick'in takım karşılığı, BİLİNÇLİ OLARAK yukarıdaki
+  // isVerified'dan AYRI (o alanın anlamını/mevcut kullanımını bozmamak için).
+  // SADECE admin/süper admin onayıyla true olur — takım sahibi başvurur
+  // (TeamBlueTickRequest), kullanıcı mavi tik sisteminden (BlueTickRequest)
+  // TAMAMEN AYRI bir kuyruk (kullanıcı isteği: "takım başvurusu ayrı, kullanıcı
+  // başvurusu ayrı olsun").
+  isBlueTick           Boolean               @default(false)
+  isSuspended          Boolean               @default(false)
+  suspendedReason      String?
+  rosterLocked         Boolean               @default(false)
+  rosterLockedAt       DateTime?
+  // 2026-11-21 — Takım teması (premium): sadece takım sahibinin aktif
+  // üyeliği varken RENDER edilir (nameColor ile aynı "canlı kontrol" deseni).
+  themeColor           String?
+  themeAccent          String?
+  ladderRating         Int                   @default(1000) // 2026-11-22 Paket 3 — takım meydan okuma reytingi
+  createdAt            DateTime              @default(now())
+  members              TeamMember[]
+  // 2026-12-01 Paket 5 — davet linki sürümü: sıfırlanınca eski linkler geçersizleşir
+  inviteLinkVersion    Int                   @default(0)
+
+  @@index([totalPoints]) // Liderlik tablosu sıralaması
+  @@index([isActive]) // Aktif takım filtresi
+}
+
+model TeamMember {
+  id       String   @id @default(uuid())
+  teamId   String
+  userId   String
+  role     String   @default("MEMBER") // OWNER | CAPTAIN | MEMBER | SUBSTITUTE | COACH | ANALYST (2026-11-22, oynamayan kadro) (AŞAMA 1 — yedek oyuncu ayrımı, şu an sadece görüntüleme amaçlı)
+  joinedAt DateTime @default(now())
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId]) // "Hangi takımdayım" sorguları
+  @@index([teamId, role]) // "Takım sahibi kim" sorguları (sık)
+}
+
+model Tournament {
+  id                   String    @id @default(uuid())
+  name                 String
+  slug                 String    @unique
+  gameId               String
+  organizationId       String?
+  // 2026-12-20 — yalnız yayın motoru için açılan turnuva: site, uygulama, arama ve bildirimlerde
+  // görünmez (lib/prisma.js ara katmanı listelerden ayıklar), kaydı/odası yoktur.
+  broadcastOnly        Boolean   @default(false)
+  banner               String?
+  description          String?
+  rules                String?
+  // AŞAMA 1b / R2-2: prizePool serbest metin olarak kalıyor (ör. "5000 TL + eşya"),
+  // sayısal karşılığı prizePoolKurus'ta. entryFee (Float, GEÇİŞ ALANI) kaldırıldı —
+  // entryFeeKurus tek doğruluk kaynağı, TL gösterimi lib/money.js:kurusToTl() ile.
+  prizePool            String? // serbest metin (ör. "5000 TL")
+  prizePoolKurus       Int       @default(0) // asıl doğruluk kaynağı — parse edilmiş sayısal değer
+  entryFeeKurus        Int       @default(0) // asıl doğruluk kaynağı
+  maxSlots             Int       @default(16)
+  filledSlots          Int       @default(0)
+  // AŞAMA 13 — desteklenen değerler kod tarafında genişletildi (SINGLE_ELIM |
+  // DOUBLE_ELIM | ROUND_ROBIN | SWISS | GROUP_STAGE), hâlâ düz string —
+  // migration gerekmez, bkz. lib/bracketStrategies/index.js.
+  format               String    @default("SINGLE_ELIM")
+  // AŞAMA 13 — bracket kilitlendiğinde /matches/generate ve manuel kura
+  // düzenleme reddedilir (sonuç girme/onaylama ETKİLENMEZ, sadece bracket
+  // YAPISININ değişmesi engellenir).
+  bracketLocked        Boolean   @default(false)
+  bracketLockedBy      String?
+  bracketLockedAt      DateTime?
+  status               String    @default("UPCOMING")
+  startDate            DateTime
+  endDate              DateTime?
+  registrationDeadline DateTime?
+  isTeamBased          Boolean   @default(true)
+  minTeamSize          Int       @default(1)
+  maxTeamSize          Int       @default(5)
+  ibanInfo             String?
+  streamUrl            String?
+  // eliminationInfo (2026-08-12, mobil denetim Faz H1) — "Turnuva Hakkında"
+  // yapılandırılmış listenin "Eleme Usulü" satırı için organizatörün serbest
+  // metni (ör. "En iyi 16 takım finalde"). "4 Farklı Mod" satırı için YENİ
+  // bir alan AÇILMADI — mevcut `maps` (JSON string[], AŞAMA 4 sihirbazının
+  // zaten dolduramadığı ama şemada duran bir alan) aynı bilgiyi taşıyor,
+  // tekrar veri girişi istemek yerine o kullanılıyor. "Canlı Yayın" satırı da
+  // ayrı alan gerektirmiyor, streamUrl'in varlığına bakılıyor.
+  eliminationInfo      String?
+  // AŞAMA 3 (e-posta bildirim sistemi) — status alanı zaten var (UPCOMING/
+  // REGISTRATION_OPEN/.../COMPLETED), "CANCELLED" yeni bir değer olarak
+  // kullanılıyor. cancelledAt/cancelReason additive, nullable — sadece
+  // POST /:id/cancel bu ikisini doldurur.
+  cancelledAt          DateTime?
+  cancelReason         String?
+
+  // Ürün yol haritası — Faz 1, #22 "Otomatik Turnuva Yayınlama".
+  // Organizatör DRAFT/REVIEW'daki bir turnuva için ileri bir tarih seçer;
+  // lib/scheduledPublishEngine.js her 5 dakikada bir bu tarihi geçmiş ve
+  // hâlâ PUBLISHED olmayan turnuvaları bulup lib/tournamentValidation.js
+  // publishTournament() üzerinden yayınlar (route'un /publish ucuyla AYNI
+  // kod yolu — doğrulama/Discord duyurusu tekrarlanmaz).
+  scheduledPublishAt DateTime?
+
+  // Ürün yol haritası — Faz 3, #7 "Player Rating". Turnuva
+  // TAMAMLANDIĞINDA (publish-result) bir kez otomatik ELO güncellemesi
+  // uygulanır — bu alan idempotency guard'ı (aynı turnuva için iki kez
+  // uygulanmaz, ör. admin sonucu düzenleyip tekrar kaydederse).
+  ratingAppliedAt DateTime?
+
+  // Ürün yol haritası — Faz 1, #44 "Pasif Turnuva Otomatik Tespiti".
+  // lib/staleTournamentDetection.js günde bir kez, startDate'i 48+ saat
+  // geçmiş ama hâlâ UPCOMING/REGISTRATION_OPEN'da kalmış (organizatör
+  // bracket'ı hiç oluşturmamış) turnuvaları işaretler. Durumu düzelirse
+  // (bracket oluşturulur/iptal edilir) otomatik temizlenir — bkz. dosyanın
+  // kendi açıklaması.
+  staleFlaggedAt DateTime?
+
+  // Ürün yol haritası — Faz 1, #14 "Öne Çıkan Turnuva". Dolu ve
+  // gelecekte ise turnuva ana sayfa/listede öne çıkarılır. Fiyat/süre admin
+  // panelinden ayarlanabilir (lib/siteSettings.js featuredTournamentPricing) —
+  // koda sabit yazılmadı ki iş kararı değişince deploy gerekmesin.
+  featuredUntil DateTime?
+
+  // Ürün yol haritası — Faz 4, #21 "Yeni Kullanıcı Rookie Turnuvası".
+  // true ise sadece hesabı ROOKIE_MAX_ACCOUNT_AGE_DAYS'ten (lib/tournamentValidation.js)
+  // daha yeni olan kullanıcılar kayıt olabilir — deneyimli oyuncuların yeni
+  // hesap açıp katılmasını DB seviyesinde önlemez (o bir anti-fraud konusu),
+  // sadece samimi yeni oyuncular için düşük rekabetli bir giriş noktası sağlar.
+  isRookieOnly Boolean @default(false)
+
+  // Ürün yol haritası — Faz 5, #9 "Turnuva Serisi / Circuit". Bir
+  // turnuva EN FAZLA bir seriye bağlanabilir — kümülatif sıralama
+  // computeCircuitStandings() ile İSTEK ANINDA (Season leaderboard'un aynı
+  // deseni) hesaplanır, ayrı bir puan ledger tablosu YOK.
+  circuitId           String?
+  circuit             TournamentCircuit?   @relation(fields: [circuitId], references: [id])
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // AŞAMA 4 (admin panel gap-analiz) — 9 adımlı turnuva oluşturma sihirbazı
+  // için eklenen alanlar. Hepsi additive/nullable veya güvenli varsayılanlı —
+  // mevcut turnuvalar etkilenmez.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  // Adım 1 — Temel bilgiler
+  mode           String? // SOLO | DUO | SQUAD
+  platform       String?
+  region         String?
+  serverName     String?
+  tag            String?
+  mobileBanner   String?
+  cardImage      String?
+  seoTitle       String?
+  seoDescription String?
+
+  // Adım 2 — Tarihler
+  checkinStartAt DateTime?
+  checkinEndAt   DateTime?
+  timezone       String?   @default("Europe/Istanbul")
+  postponedTo    DateTime? // erteleme tarihi (turnuva ertelenince doldurulur)
+  backupDate     DateTime? // yedek tarih
+
+  // Adım 3 — Katılım şartları
+  minAge                      Int?
+  membershipRequired          Boolean   @default(false)
+  requiredPlan                String? // ROOKIE | VETERAN | LEGEND (eski PLUS/PRO/PRO_MAX değerleri lib/membership.js'te eşlenir)
+  // 2026-11-21 — Öncelikli kayıt: true ise aktif üyeler turnuva UPCOMING iken
+  // (kayıt herkese açılmadan önce) kayıt olabilir.
+  memberEarlyAccess           Boolean   @default(false)
+  // 2026-11-21 — Kimlik doğrulaması zorunlu (User.identityVerifiedAt).
+  requireIdentityVerification Boolean   @default(false)
+  countryRestriction          String?
+  rankRequirement             String?
+  priorPenaltyCheck           Boolean   @default(false)
+  minTeamAgeDays              Int? // "takım kuruluş tarihi şartı" — en az kaç gündür kurulu olmalı
+  requirePubgVerification     Boolean   @default(true)
+  requirePhoneVerification    Boolean   @default(false)
+  requireEmailVerification    Boolean   @default(true)
+  rosterLockAt                DateTime? // kadro kilitleme zamanı
+
+  // Adım 4 — Kontenjan
+  reserveSlots        Int     @default(0)
+  invitedSlots        Int     @default(0)
+  adminSlots          Int     @default(0)
+  autoWaitlistEnabled Boolean @default(true)
+
+  // Adım 5 — Ücret ve ödeme
+  vatRate                Float? // KDV oranı (ör. 0.20)
+  serviceFeeKurus        Int       @default(0)
+  cardPaymentEnabled     Boolean   @default(true)
+  transferPaymentEnabled Boolean   @default(true)
+  membershipDiscountRate Float?
+  earlyBirdDiscountRate  Float?
+  earlyBirdDeadline      DateTime?
+  refundDeadline         DateTime?
+  partialRefundAllowed   Boolean   @default(false)
+  paymentDeadlineHours   Int?
+  autoCancelUnpaidHours  Int?
+
+  // Adım 6 — Ödüller
+  mvpPrizeKurus            Int?
+  mostKillsPrizeKurus      Int?
+  sponsorPrizes            String? // JSON string: [{sponsor, description, valueKurus}] (SQLite'ta native Json yok, RoomScore.pointTable ile aynı desen)
+  prizeDistribution        String? // JSON string: {first:0.5, second:0.3, third:0.2, ...}
+  prizeTaxNote             String?
+  prizeProofUrl            String?
+  prizePaymentDeadlineDays Int?
+  // Ürün yol haritası — Faz 2, #13 "Görünür Ödül Emaneti". BİLİNÇLİ
+  // TASARIM KARARI: bir gerçek cüzdan-rezervasyonu (escrow) DEĞİL, admin'in
+  // "bu turnuvanın ödülünün karşılığı var" diye ELLE onayladığı bir kayıt.
+  // Neden: bu platformda ödül ödemesi (routes/adminExtra.js publish-result,
+  // creditWallet PRIZE_AWARD) kazanan takımın cüzdanına doğrudan KREDİ olarak
+  // işleniyor — organizatör cüzdanından karşılık gelen bir DEBİT YOK (IBAN
+  // girişleri önceki sürümün gerçek banka hesabına gidiyor, yazılım cüzdanına değil).
+  // Bu yüzden "cüzdanda kilitli" demek gerçek bir para hareketini yanlış
+  // tanımlardı — onun yerine dürüst bir insan-onayı sinyali tercih edildi.
+  prizeConfirmedAt         DateTime?
+  prizeConfirmedBy         String?
+
+  // Adım 7 — Kurallar: bkz. TournamentRuleVersion/TournamentRuleAcceptance
+  // (versiyonlanmış, bu modelde ayrı kolon YOK — mevcut `rules` alanı "genel
+  // kurallar" özet metni olarak kalıyor, versiyonlu detay ayrı modelde).
+
+  // Adım 8 — Maç ve oda ayarları
+  maps                         String? // JSON string: string[]
+  roundCount                   Int?
+  matchCount                   Int?
+  roomCreationOffsetMinutes    Int? // maçtan kaç dk önce oda oluşturulur
+  roomInfoPublishOffsetMinutes Int? // oda ID/şifresi kaç dk önce paylaşılır
+  roomInfoVisibleTo            String? // JSON string: ["ADMIN","REFEREE","STREAMER",...]
+  teamSlotsPerRoom             Int?
+  startDelayMinutes            Int?
+  roomStaffAssignments         String? // JSON string: {managerUserId, refereeUserIds:[], streamerUserIds:[], observerUserIds:[]}
+  roomChatEnabled              Boolean @default(true)
+  screenshotRequired           Boolean @default(false)
+  resultProofRequired          Boolean @default(false)
+  // Organizasyon Bazlı Ekran Kaydı — Faz 1 (2026-08-15). Org admin turnuva
+  // bazında açıp kapatır; açıksa oda-giriş kapısı (routes/rooms.js) rıza +
+  // aktif ScreenRecordingSession şartı koşar.
+  requireScreenRecording       Boolean @default(false)
+
+  // Adım 9 — Yayınlama
+  // status alanı zaten turnuvanın yaşam döngüsünü tutuyor (UPCOMING/.../CANCELLED);
+  // publishState bundan AYRI — admin onay/yayın iş akışını temsil ediyor
+  // (DRAFT: hazırlanıyor, REVIEW: incelemede, PUBLISHED: yayında/herkese açık).
+  publishState String    @default("DRAFT")
+  publishedAt  DateTime?
+  publishedBy  String?
+
+  // Çoklu Dil Sistemi Faz 1 (2026-08-29) — spec madde 7-8. Yeni normalize
+  // tablo YERİNE mevcut kod tabanının deseniyle (maps/sponsorPrizes gibi JSON
+  // string kolonlar) tutarlı, additive JSON alanları: {"en":"...","de":"...",...}
+  // — "tr" anahtarı YOK, Türkçe kaynağı zaten üstteki name/description/rules/
+  // seoTitle/seoDescription (bu alanlar DEĞİŞMEDİ, fallback kaynağı budur).
+  // Admin bir dilde çeviri girmemişse frontend/mobil Türkçe'ye düşer (bkz.
+  // lib/i18n.js). Boşsa null — mevcut turnuvalar hiç etkilenmez.
+  nameTranslations           String?
+  descriptionTranslations    String?
+  rulesTranslations          String?
+  seoTitleTranslations       String?
+  seoDescriptionTranslations String?
+
+  createdAt                         DateTime                           @default(now())
+  updatedAt                         DateTime                           @updatedAt
+  game                              Game                               @relation(fields: [gameId], references: [id])
+  organization                      Organization?                      @relation(fields: [organizationId], references: [id])
+  // ── 4WOS yayın motoru (additive) ──
+  broadcastTheme                    BroadcastTheme?
+  broadcastScenes                   BroadcastScene[]
+  broadcastMatches                  BroadcastMatch[]
+  broadcastScoreRule                BroadcastScoreRule?
+  broadcastOverlayTokens            BroadcastOverlayToken[]
+  broadcastCollectorTokens          BroadcastCollectorToken[] // Faz 2 — Data Collector
+  broadcastObsBridges               BroadcastObsBridge[] // Faz 3 — Güvenli/sunucu-taraflı OBS Bridge
+  broadcastThemeVersions            BroadcastThemeVersion[] // Faz 6 — tema versiyonlama
+  broadcastOverlaySessions          BroadcastOverlaySession[] // İkinci tur Faz D — Overlay Sağlık Merkezi
+  broadcastDevices                  BroadcastDevice[] // Masaüstü uygulaması — Faz M-A
+  // 2026-12-01 Paket 5
+
+  @@index([status]) // Durum filtresi + cron sorguları
+  @@index([status, registrationDeadline]) // Kayıt süresi dolmuş turnuvalar (cron)
+  @@index([status, startDate]) // Başlama zamanı gelmiş turnuvalar (cron)
+  @@index([status, endDate]) // Sona ermiş turnuvalar (cron)
+  @@index([gameId]) // Oyuna göre turnuva filtresi
+  @@index([organizationId]) // Org dashboard turnuva listesi
+  @@index([organizationId, status]) // Org dashboard aktif turnuva filtresi
+  @@index([publishState]) // AŞAMA 4 — yayın durumuna göre filtre
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  userId     String
+  title      String
+  body       String
+  type       String
+  isRead     Boolean  @default(false)
+  link       String?
+  createdAt  DateTime @default(now())
+  user       User     @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  // 2026-08-26 — madde 8 tamamlama: bildirimde "kimin tetiklediği" hiç
+  // tutulmuyordu (ör. "Yeni Takipçi"), bu yüzden mobil bildirim ekranında
+  // avatar gösterilemiyordu. Nullable — SADECE gerçek bir kullanıcı-aktörü
+  // olan bildirim türlerinde (ör. yeni takipçi) doldurulur, sistem
+  // bildirimlerinde (ödeme onayı, maç sonucu vb.) boş kalır.
+  fromUserId String?
+  fromUser   User?    @relation("NotificationSender", fields: [fromUserId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead]) // Okunmamış bildirim sayısı
+  @@index([userId, createdAt]) // Bildirim listesi sayfalama
+}
+
+model TournamentCircuit {
+  id             String        @id @default(uuid())
+  name           String
+  slug           String        @unique
+  description    String?
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  isActive       Boolean       @default(true)
+  createdBy      String
+  createdAt      DateTime      @default(now())
+  tournaments    Tournament[]
+
+  @@index([organizationId])
+}
+
+model BroadcastOperatorProfile {
+  id           String                     @id @default(uuid())
+  userId       String                     @unique
+  user         User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName  String
+  bio          String?
+  specialties  String? // serbest metin, virgülle ayrılmış (ör. "PUBG, Valorant, spikerlik")
+  portfolioUrl String?
+  contactEmail String?
+  rateInfo     String? // serbest metin (ör. "500 TL/maç") — yapılandırılmış fiyatlandırma yok
+  isListed     Boolean                    @default(true) // operatör kendi ilanını geçici olarak gizleyebilir
+  createdAt    DateTime                   @default(now())
+  updatedAt    DateTime                   @updatedAt
+}
+
+model AdminLog {
+  id          String   @id @default(uuid())
+  adminId     String
+  action      String
+  entity      String
+  entityId    String?
+  detail      String?
+  amountKurus Int? // AŞAMA 3: para hareketi içeren işlemler için tutar — Audit Log Explorer'ın (Aşama 13) tutar filtresi için
+  ip          String?
+  userAgent   String? // ADMIN-IPLOG-01: cihaz/tarayıcı bilgisi — IP ile birlikte admin oturum/cihaz geçmişi için
+  // R5 (AŞAMA 11c) — yapılandırılmış before/after/reason. Geriye dönük ADDİTİF:
+  // yeni sütunlar hep nullable, eski satırlar hiç dolmadı, `detail` serbest metin
+  // olarak KALDIRILMADI (mevcut tüm logAction çağrıları hâlâ aynı şekilde çalışır).
+  // Sadece opts.getBefore/getAfter geçirilen route'larda dolar (middleware/adminLog.js).
+  before      String? // JSON — işlemden ÖNCEki durum
+  after       String? // JSON — işlemden SONRAki durum
+  reason      String? // yapılandırılmış sebep (req.body.reason/resolutionNote/adminNote'tan otomatik)
+  // AŞAMA 23 (admin panel gap-analiz) — sessionId: aynı erişim token'ını
+  // paylaşan istekleri gruplamak için token'ın kısa hash'i (gerçek bir sunucu
+  // taraflı oturum tablosu YOK, bkz. middleware/adminLog.js notu). success:
+  // artık başarısız (data.success===false) admin işlemleri de loglanıyor —
+  // önceden logAction SADECE başarılı işlemleri yazıyordu, başarısız denemeler
+  // (ör. yetkisiz bir rol değişikliği denemesi) hiç görünmüyordu.
+  sessionId   String?
+  success     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  admin       User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt]) // Admin aktivite log sorguları
+  @@index([entity, entityId]) // Belirli varlığa ait işlem geçmişi
+  @@index([createdAt]) // Tarih aralığı filtresi (Audit Log Explorer)
+}
+
+model Organization {
+  id                               String    @id @default(uuid())
+  name                             String    @unique
+  slug                             String    @unique
+  logo                             String?
+  description                      String?
+  website                          String?
+  contactEmail                     String
+  contactPhone                     String?
+  status                           String    @default("PENDING") // PENDING | ACTIVE | SUSPENDED | REJECTED
+  rejectedNote                     String?
+  // Ürün yol haritası — Faz 2, #11 "Organizatör İtibar & Onaylı
+  // Organizatör". BİLİNÇLİ OLARAK `isOrgVerified()`'daki (middleware/org.js)
+  // PRO_MAX abonelik rozetinden TAMAMEN AYRI — o bir ÖDEME kademesi
+  // ("premium müşteri"), bu ise admin'in elle incelemesine dayanan bir GÜVEN
+  // rozeti ("güvenilir organizatör"). İkisini karıştırmak "parayla güven
+  // satın alma" izlenimi verir — bu yüzden ayrı alan, ayrı rozet, ayrı metin.
+  // Otomatik/skora göre VERİLMEZ (lib/organizerReputationScore.js sadece
+  // görüntüleme için, bu rozeti tetiklemez) — admin panelinden elle açılır/kapanır.
+  isTrustedOrganizer               Boolean   @default(false)
+  trustedOrganizerSetBy            String?
+  trustedOrganizerSetAt            DateTime?
+  // Ürün yol haritası — Faz 2, #34 "Organizatör Sağlık Skoru +
+  // Otomatik Uyarı". lib/organizerHealthMonitor.js günde bir kez düşük
+  // itibar skoruna sahip organizasyonları işaretler + bildirir. Bu alan
+  // SADECE spam önleme cooldown'u için (7 günde bir en fazla bir bildirim) —
+  // isTrustedOrganizer'ın aksine bir rozet/kısıtlama değil.
+  lastHealthAlertAt                DateTime?
+  // 2026-07-15: başvuru sırasında org-basvuru.js'te seçilen faturalama
+  // döngüsü tercihi — henüz OrgSubscription yok (o sadece gerçek ödeme
+  // sonrası oluşur), bu yüzden admin onay ekranındaki Aylık/Yıllık anahtarını
+  // başvuranın tercihiyle ön-doldurmak için burada saklanır.
+  billingCycle                     String    @default("MONTHLY") // MONTHLY | YEARLY
+  // 2026-12-02 — resmi başvuru formunun ayrıntıları (yetkili kişi, vergi bilgisi, deneyim, taahhütler).
+  // ŞİFRELİ JSON (lib/crypto encryptField) — kişisel veri; yalnız admin/:id ucunda çözülür.
+  applicationDetails               String?
+  // NOT: Float IEEE 754 yuvarlama hatasına açık. PostgreSQL'e geçince Decimal kullan.
+  // R2-2/R2-3: walletBalance (Float, GEÇİŞ ALANI) kaldırıldı — bkz. Team.walletBalanceKurus
+  // açıklaması ("totalBalanceKurus" ile eşanlamlı, availableBalanceKurus hesaplanır/saklanmaz).
+  walletBalanceKurus               Int       @default(0) // TOPLAM bakiye — asıl doğruluk kaynağı ("totalBalanceKurus")
+  // AŞAMA 3: bkz. Team.reservedBalanceKurus açıklaması — aynı desen.
+  reservedBalanceKurus             Int       @default(0)
+  // Faz 8 (kart ödemesi yol haritası) — KYB (Know Your Business) alanları.
+  // Vergi No zorunlu tutulmuyor (mevcut org'lar için geriye dönük uyum) —
+  // admin panelinden sonradan girilir/güncellenir (bkz. routes/organizations.js
+  // PATCH /admin/:id/kyb).
+  taxNumber                        String? // Vergi No (VKN/TCKN)
+  contractStatus                   String    @default("NONE") // NONE | PENDING | SIGNED
+  // 4WOS yayın motoru — abonelik planından TAMAMEN bağımsız manuel
+  // aktivasyon anahtarı. Plan metninde "OBS Broadcast Engine" bir özellik
+  // olarak listelense de, org paneli bunu otomatik AÇMAZ — müşteri
+  // hizmetlerinin e-postayla gönderdiği bir key ile aktive edilir (bkz.
+  // lib/broadcastActivationEngine.js, BroadcastActivationKey).
+  broadcastEngineActive            Boolean   @default(false)
+  broadcastEngineActivatedAt       DateTime?
+  broadcastEngineActivatedByUserId String?
+  // İkinci tur Faz F (yayın motoru v2 şartnamesi bölüm 23/26 — çok kanallı bildirim).
+  // Mevcut in-app Notification + socket mekanizması (lib/broadcastNotify.js)
+  // DEĞİŞMEDİ — bunlar EK, opsiyonel kanallar. Webhook URL'i Discord VE Slack
+  // ile uyumlu tek bir payload'la POSTlanır (ikisi de kendi alanını okur,
+  // diğerini yoksayar) — sağlayıcıya özel ayrı bir alan İCAT EDİLMEDİ.
+  // Varsayılan null/false = eski davranış AYNEN korunur (hiçbir org etkilenmez).
+  broadcastWebhookUrl              String?
+  broadcastNotifyEmail             Boolean   @default(false)
+  // Ürün yol haritası — Faz 6, #46 "Kurumsal / Marka Turnuvası".
+  // isTrustedOrganizer (Faz 2, #11) ile AYNI desen: admin'in elle verdiği bir
+  // kademe, ödeme/abonelik planından (PRO_MAX) BAĞIMSIZ. "Beyaz etiket
+  // mikro-site" DÜRÜST kapsamı: yeni bir auth aktörü/alt-alan adı YOK, sadece
+  // org'un HERKESE AÇIK profil sayfasında (organizasyonlar/[slug].js) kendi
+  // marka rengi/banner'ıyla görünmesi — turnuva detay sayfaları hâlâ standart
+  // varsayılan temada kalıyor (bilinçli kapsam sınırı, gerçek bir alt-alan adı/DNS
+  // kurulumu bu denetimin kapsamı dışında).
+  isCorporate                      Boolean   @default(false)
+  corporateSetBy                   String?
+  corporateSetAt                   DateTime?
+  brandColor                       String? // hex, ör. "#3B82F6" — sadece isCorporate true iken PATCH /me/branding ile düzenlenebilir
+  brandBannerUrl                   String?
+
+  // 4WOS yayın Desktop (2026-08-05) — org'un masaüstü uygulaması giriş
+  // anahtarı. BroadcastActivationKey'den (yukarıda) TAMAMEN AYRI, bilinçli
+  // bir tasarım kararı: o org'u BİR KEZ açan, admin'in verdiği tek-kullanımlık
+  // bir key; bu ise OWNER'ın org panelinden kendi ürettiği/yenilediği, HER
+  // masaüstü girişinde e-posta+şifreyle BİRLİKTE girilen KALICI bir anahtar
+  // (bkz. lib/orgDesktopKey.service.js, routes/auth.js /login). Hash-only
+  // (plaintext hiç saklanmaz) — TotpRecoveryCode/BroadcastActivationKey ile
+  // aynı desen. Tek alan yeterli (org başına TEK aktif anahtar — yenilemek
+  // eskisinin üzerine yazar, ayrı bir geçmiş tablosu GEREKMEDİ).
+  desktopAccessKeyHash      String?   @unique
+  desktopAccessKeyCreatedAt DateTime?
+
+  // Ürün yol haritası — Faz 6, #35 "Analitik/Veri API Aboneliği".
+  // desktopAccessKeyHash ile AYNI hash-only desen. YENİ bir ödeme/abonelik
+  // sistemi KURULMADI (bilinçli) — erişim mevcut org planına (PRO/PRO_MAX)
+  // bağlı, tıpkı BroadcastSponsor'daki SPONSOR_QUOTA_BY_PLAN gibi (Faz 6, #42).
+  analyticsApiKeyHash      String?   @unique
+  analyticsApiKeyCreatedAt DateTime?
+  analyticsApiLastUsedAt   DateTime?
+  analyticsApiRequestCount Int       @default(0)
+
+  // Müşteri Hizmetleri Platformu Faz 5 (2026-08-03) — "mavi tik"/resmi organizasyon
+  // durumu. isOfficial GERÇEK GRANT edilmiş durum (sadece ADMIN/SUPER_ADMIN
+  // routes/organizations.js'teki karar ucuyla değiştirebilir — bkz. o dosyadaki
+  // yorum). blueCheckStatus başvurunun YAŞAM DÖNGÜSÜ (destek personeli PENDING'e
+  // çekebilir/başvuru alabilir ama APPROVED'a kendisi geçiremez).
+  isOfficial               Boolean   @default(false)
+  blueCheckStatus          String    @default("NONE") // NONE | PENDING | APPROVED | REJECTED
+  blueCheckRequestedAt     DateTime?
+  blueCheckRequestedBy     String?
+  blueCheckNote            String?
+  blueCheckReviewedBy      String?
+  blueCheckReviewedAt      DateTime?
+  blueCheckRejectionReason String?
+  // Müşteri Hizmetleri Platformu Faz 5 — bu org'un destek taleplerini takip eden
+  // sorumlu personel (salt bilgi amaçlı atama, yetki değişikliği YARATMAZ).
+  assignedOpsManagerId     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members                    OrgMember[]
+  tournaments                Tournament[]
+  broadcastAssets            BroadcastAsset[]
+  broadcastSponsors          BroadcastSponsor[]
+  broadcastPermissions       BroadcastPermission[]
+  circuits                   TournamentCircuit[] // Yol haritası Faz 5, #9
+}
+
+model OrgMember {
+  id        String       @id @default(uuid())
+  orgId     String
+  userId    String
+  role      String       @default("ADMIN") // OWNER | ADMIN
+  createdAt DateTime     @default(now())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId]) // "Hangi organizasyonlardayım" sorguları
+}
+
+model BroadcastTheme {
+  id                  String     @id @default(uuid())
+  tournamentId        String     @unique
+  primaryColor        String     @default("#D80016")
+  primaryDark         String     @default("#7A000B")
+  backgroundColor     String     @default("#060606")
+  accentColor         String     @default("#F6C400")
+  logoAssetId         String?
+  backgroundAssetId   String?
+  fontFamily          String?
+  // Faz T-E (2026-08-10) — masaüstü Tema sayfası genişletmesi. Bu 5 alan
+  // GERÇEKTEN kaydediliyor/versiyonlanıyor ama web overlay render pipeline'ı
+  // (frontend/hooks/useBroadcastTheme.js + [scene].js) henüz TÜKETMİYOR —
+  // `tournamentDefaults` (AŞAMA 27) ile AYNI bilinçli "referans/saklama"
+  // kapsamı, overlay'e bağlamak ayrı bir iş.
+  loadingLogoPosition String     @default("TOP_LEFT") // TOP_LEFT | TOP_RIGHT | CENTER
+  loadingLogoSize     Int        @default(120) // px
+  backgroundType      String     @default("SOLID") // SOLID | GRADIENT | IMAGE
+  backgroundAnimation String     @default("NONE") // NONE | SUBTLE
+  backgroundDim       Int        @default(40) // 0-100
+  // 2026-12-15 paket: yayın dili (tr|en), ana görsel, ses, sahne akışı, herkese açık sonuç, WWCD olasılığı
+  overlayLang        String   @default("tr")
+  keyArtUrl          String?
+  soundEnabled       Boolean  @default(false)
+  scenePlaylistJson  String?
+  publicResults      Boolean  @default(false)
+  showWinProbability Boolean  @default(false)
+  predictionStrip    Boolean  @default(false)
+  // 2026-12-16 — harita fotoğrafları {"Miramar": "/uploads/images/..."} (org kendi yükler; "Yayın başlıyor" günün maçları kartları)
+  mapImagesJson      String?
+  // 2026-12-16 — "Yayın başlıyor" arka plan videosu (kullanıcı: "yayın başlayana kadar bir şeyler oynasın")
+  startingVideoUrl   String?
+  startingVideoDim   Int      @default(55) // 0-90: videonun üstündeki karartma (yazılar okunsun)
+  startingVideoSound Boolean  @default(false)
+  // 2026-12-16 — puan tablosu ayarları (başlık, düzen, konum, boyut, satır, sütunlar…; broadcastOptions.cleanLeaderboard)
+  leaderboardJson    String?
+  // 2026-12-16 — "Yayın başlıyor" ekranının düzenlenebilir yazıları/sponsorları/duyuruları/sosyal hesapları
+  // + bölüm aç/kapa (kullanıcı: "başka sponsor, başka yazı koyabileyim"). Şekil: broadcastOptions.cleanStartingScreen
+  startingScreenJson String?
+  // 2026-12-21 — şampiyon / maç arası / kapanış ekranlarının yazıları + yorumcu isim bandı (lib/broadcastExtraScreens.js)
+  extraScreensJson   String?
+  // 2026-12-22 paketi
+  brandEnabled       Boolean  @default(false) // A3: primaryColor/accentColor/fontFamily overlay'e uygulanır (kapalıyken marka rengi)
+  brandJson          String? // A3: ek marka ayarları (lib/broadcastBrand.js)
+  stingerJson        String? // B6: özel geçiş perdesi {mode: default|logo|video, url, durationMs}
+  tickerJson         String? // B3: alt kayan şerit (lib/broadcastTicker.js)
+  autoDirectorJson   String? // C1: otomatik yönetmen kuralları (lib/broadcastAutoDirector.js)
+  chatJson           String? // D1: Twitch/YouTube sohbet bağlantısı (lib/broadcastChat.js)
+  autoPostJson       String? // C4: maç sonu otomatik paylaşım (Discord) — webhook şifreli
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+  tournament          Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+}
+
+model BroadcastPoll {
+  id           String              @id @default(uuid())
+  tournamentId String
+  matchId      String?
+  question     String
+  optionsJson  String // [{key, label, teamId?}]
+  kind         String              @default("POLL") // POLL | PREDICTION
+  status       String              @default("OPEN") // OPEN | CLOSED
+  onScreen     Boolean             @default(false)
+  createdBy    String
+  createdAt    DateTime            @default(now())
+  closedAt     DateTime?
+  votes        BroadcastPollVote[]
+
+  @@index([tournamentId, status])
+}
+
+model BroadcastPollVote {
+  id        String        @id @default(uuid())
+  pollId    String
+  voterKey  String
+  option    String
+  source    String        @default("WEB") // WEB | TWITCH | YOUTUBE
+  createdAt DateTime      @default(now())
+  poll      BroadcastPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, voterKey])
+  @@index([pollId])
+}
+
+model BroadcastThemeVersion {
+  id                  String     @id @default(uuid())
+  tournamentId        String
+  version             Int
+  primaryColor        String
+  primaryDark         String
+  backgroundColor     String
+  accentColor         String
+  logoAssetId         String?
+  backgroundAssetId   String?
+  fontFamily          String?
+  loadingLogoPosition String     @default("TOP_LEFT")
+  loadingLogoSize     Int        @default(120)
+  backgroundType      String     @default("SOLID")
+  backgroundAnimation String     @default("NONE")
+  backgroundDim       Int        @default(40)
+  createdBy           String
+  createdAt           DateTime   @default(now())
+  tournament          Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, version])
+  @@index([tournamentId, createdAt])
+}
+
+model BroadcastAsset {
+  id             String       @id @default(uuid())
+  organizationId String
+  type           String // LOGO | LOWER_THIRD | SPONSOR_BANNER | BACKGROUND | STINGER | TROPHY
+  label          String?
+  url            String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, type])
+}
+
+model BroadcastScene {
+  id           String     @id @default(uuid())
+  tournamentId String
+  sceneKey     String // starting | live | map | ranking | replay | highlight | wwcd | endgame ...
+  configJson   String     @default("{}")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, sceneKey])
+}
+
+model BroadcastMatch {
+  id                  String                        @id @default(uuid())
+  tournamentId        String
+  matchNo             Int
+  totalMatches        Int                           @default(1)
+  stageName           String? // ör. "Grand Finals" — ayrı bir stage tablosu şimdilik gereksiz
+  // Denetim madde-19: grup aşaması ayrı sıralama — serbest metin (tournament_groups
+  // gibi ayrı bir tablo şimdilik gereksiz, stageName ile aynı kasıtlı basitlik).
+  // null ise "gruplanmamış" (mevcut davranış, geriye dönük tam uyumlu).
+  groupId             String?
+  mapName             String?
+  flightPathJson      String? // 2026-12-15 (g7) — uçuş rotası {from:{x,y}, to:{x,y}} 0-1 harita koordinatı; boşsa çizilmez
+  scheduledAt         DateTime? // 2026-12-15 — maç programı (Yayın başlıyor ekranındaki kutular)
+  dayLabel            String? // 2026-12-14 — yayın başlığındaki gün etiketi ("3. GÜN"); boşsa gösterilmez
+  status              String                        @default("PENDING") // PENDING | LIVE | PAUSED | ENDED | REVIEW | FINALIZING | FINALIZED | FAILED | ROLLED_BACK — geçişler lib/broadcastMatchState.js
+  startedAt           DateTime?
+  endedAt             DateTime?
+  finalizedAt         DateTime?
+  finalizedBy         String?
+  // Denetim madde-10: finalize anında now()+N dakika set edilir — bu pencere
+  // kapanmadan TournamentResult/wallet akışları bu maçın sonucunu ödüle
+  // bağlamamalı (bilinçli olarak SADECE bilgi alanı; otomatik wallet adaptörü
+  // ayrı, daha riskli bir iş — bkz. teslim raporu).
+  disputeWindowEndsAt DateTime?
+  failureReason       String?
+  appliedDeltas       String? // finalize anlık görüntüsü — rollback bunu birebir tersine çevirir (lib/scoreEngine.js deseniyle aynı)
+  rolledBackAt        DateTime?
+  rolledBackBy        String?
+  rollbackReason      String?
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+  tournament          Tournament                    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teams               BroadcastMatchTeam[]
+  players             BroadcastMatchPlayer[]
+  events              BroadcastMatchEvent[]
+  circles             BroadcastCircle[]
+  replayClips         BroadcastReplayClip[]
+  liveState           BroadcastLiveMatchState?
+  // Faz 1 (PUBG Adapter mimarisi) — additive, mevcut hiçbir alanı değiştirmez.
+  dataSource          BroadcastDataSource?
+  rawEvents           BroadcastRawEvent[]
+  // Faz 4 (Gerçek harita sistemi) — opsiyonel, seçilmezse eski davranış
+  // (mapName serbest metin, düz arka plan) AYNEN korunur.
+  mapConfigId         String?
+  mapConfig           BroadcastMapConfig?           @relation(fields: [mapConfigId], references: [id])
+  // Faz C — kalıcı Incident geçmişi + periyodik snapshot
+  incidents           BroadcastIncident[]
+  snapshots           BroadcastMatchSnapshot[]
+  // Faz E — Player Camera PIP
+  playerCameraSources BroadcastPlayerCameraSource[]
+
+  @@index([tournamentId, matchNo])
+  @@index([tournamentId, status])
+  @@index([tournamentId, groupId])
+}
+
+model BroadcastMatchTeam {
+  id               String                  @id @default(uuid())
+  broadcastMatchId String
+  teamId           String
+  slotNo           Int                     @default(0)
+  // Maç anındaki görünüm snapshot'ı — Team logosu/adı sonradan değişse bile
+  // yayın kaydı tutarlı kalsın diye (broadcast_assets ile aynı mantık).
+  teamNameSnapshot String
+  logoUrlSnapshot  String?
+  colorHex         String? // 2026-12-15 — takım rengi (yayın + PCOB)
+  tagSnapshot      String? // 2026-12-14 — yayında kısa ad (GSTR, ULF gibi); Team.tag'den kopyalanır
+  countryCode      String?
+  kills            Int                     @default(0)
+  placement        Int?
+  placePoints      Int                     @default(0)
+  killPoints       Int                     @default(0)
+  // Faz A (yayın motoru v2 şartnamesi bölüm 16) — varsayılan 0: mevcut turnuvaların
+  // puanı bu alanlar eklendiğinde DEĞİŞMEZ, sadece BroadcastScoreRule'da
+  // ilgili oran > 0 yapılırsa devreye girer (geriye dönük tam uyumlu).
+  damagePoints     Int                     @default(0)
+  assistPoints     Int                     @default(0)
+  bonusPoints      Int                     @default(0)
+  totalPoints      Int                     @default(0)
+  aliveCount       Int                     @default(4)
+  isEliminated     Boolean                 @default(false)
+  eliminatedAt     DateTime?
+  // Denetim madde-15: DQ/WO/ceza puanı — calculateMatchPoints
+  // totalPoints = placePoints + killPoints - penaltyPoints hesaplar.
+  penaltyPoints    Int                     @default(0)
+  // 2026-12-14 (engine.txt bölüm 16/42) — kaynak (oyun/adapter/operatör kill akışı)
+  // ile manuel düzeltme AYRI izlenir. kills = kesin kill (değişmedi, tüm okuyucular
+  // aynen çalışır); kaynak kill = kills - manualKillDelta. manualAdjustedAt'ten
+  // sonra kaynaktan kill gelirse (sourceKillAt > manualAdjustedAt) çakışma sayılır.
+  manualKillDelta  Int                     @default(0)
+  manualAdjustedAt DateTime?
+  sourceKillAt     DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  broadcastMatch   BroadcastMatch          @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+  // 2026-12-15 (kullanıcı: "siteye hiç kayıt olmamış takımlarla da yayın motorunu
+  // kullanabilelim"): teamId artık Team'e yabancı anahtar DEĞİL — ya sitedeki
+  // Team.id ya da BroadcastGuestTeam.id (guest=true). Turnuva genel sıralaması
+  // maçlar arasında takımı bu kimlikle eşler; finalize yalnız gerçek Team'e yazar.
+  guest            Boolean                 @default(false)
+  players          BroadcastMatchPlayer[]
+  liveState        BroadcastLiveTeamState?
+
+  @@unique([broadcastMatchId, teamId])
+  @@index([broadcastMatchId, totalPoints])
+}
+
+model BroadcastLogo {
+  id             String   @id @default(uuid())
+  organizationId String?
+  createdBy      String
+  name           String
+  url            String   @unique
+  // TEAM_LOGO = kütüphanede görünür; PLAYER_PHOTO / KEY_ART = yalnız kayıt (temizlik için)
+  kind           String   @default("TEAM_LOGO")
+  hidden         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([createdBy])
+}
+
+model BroadcastOperatorNote {
+  id           String   @id @default(uuid())
+  matchId      String
+  tournamentId String
+  userId       String
+  username     String
+  text         String
+  createdAt    DateTime @default(now())
+
+  @@index([matchId, createdAt])
+}
+
+model BroadcastUndoAction {
+  id           String    @id @default(uuid())
+  matchId      String
+  tournamentId String
+  userId       String
+  kind         String
+  label        String
+  payloadJson  String    @default("{}")
+  undoneAt     DateTime?
+  undoneBy     String?
+  createdAt    DateTime  @default(now())
+
+  @@index([matchId, createdAt])
+}
+
+model BroadcastSlotBoard {
+  tournamentId      String    @id
+  slotsJson         String    @default("[]") // [{slotNo, teamId, guest}]
+  revision          Int       @default(0) // iki kişi aynı anda düzenlerse eski kopya yazılmasın
+  sharedJson        String?   // [{slotNo, teamId, name, tag, logoUrl}]
+  sharedAt          DateTime?
+  sharedBy          String?
+  shareVersion      Int       @default(0)
+  discordWebhookEnc String?   // şifreli (lib/crypto); istemciye asla dönmez
+  discordSentAt     DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model BroadcastGuestTeam {
+  id           String   @id @default(uuid())
+  tournamentId String
+  name         String
+  tag          String?
+  logoUrl      String?
+  countryCode  String?
+  colorHex        String?
+  // siteye davet: kabul edilince yayın kayıtları bu site takımına bağlanır
+  linkedTeamId    String?
+  inviteTokenHash String?   @unique
+  inviteExpiresAt DateTime?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tournamentId])
+}
+
+model BroadcastMatchPlayer {
+  id                   String                    @id @default(uuid())
+  broadcastMatchId     String
+  broadcastMatchTeamId String
+  userId               String? // platform kullanıcısıyla eşleşiyorsa; misafir/manuel girilen oyuncu için null
+  nickname             String
+  kills                Int                       @default(0)
+  damage               Int                       @default(0)
+  assists              Int                       @default(0)
+  // 2026-12-14 görsel yenileme (referans: WWCD istatistiği) — düşürme, alınan hasar, yayın fotoğrafı.
+  // photoUrl boşsa overlay kullanıcının avatarını kullanır.
+  knocks               Int                       @default(0)
+  damageTaken          Int                       @default(0)
+  photoUrl             String?
+  hp                   Int                       @default(100)
+  aliveStatus          String                    @default("ALIVE") // ALIVE | KNOCKED | ELIMINATED
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  broadcastMatch       BroadcastMatch            @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+  broadcastMatchTeam   BroadcastMatchTeam        @relation(fields: [broadcastMatchTeamId], references: [id], onDelete: Cascade)
+  user                 User?                     @relation(fields: [userId], references: [id])
+  liveState            BroadcastLivePlayerState?
+
+  @@index([broadcastMatchId])
+  @@index([broadcastMatchTeamId])
+}
+
+model BroadcastMatchEvent {
+  id               String         @id @default(uuid())
+  broadcastMatchId String
+  eventType        String // KILL | KNOCK | REVIVE | ZONE | PLACEMENT | MANUAL_ADJUSTMENT | REPLAY_MARKER
+  teamId           String?
+  playerId         String?
+  targetTeamId     String?
+  targetPlayerId   String?
+  pointsDelta      Int            @default(0)
+  reason           String? // manual_adjustment için route seviyesinde zorunlu kılınır
+  payloadJson      String         @default("{}")
+  // Denetim madde-1: aynı event'in ağ retry'ı veya çift-tıkla iki kez
+  // uygulanmasını engeller — walletEngine.js idempotencyKey deseniyle aynı.
+  // Nullable+unique: eski satırlar (idempotencyKey olmadan atılan event'ler)
+  // etkilenmez, sadece client bundan sonra key gönderirse korunur.
+  idempotencyKey   String?        @unique
+  createdBy        String
+  createdAt        DateTime       @default(now())
+  // 2026-12-14 — DQ/WO/PENALTY geri alma (engine.txt bölüm 17). Olay silinmez,
+  // geri alındığı işaretlenir (iz korunur).
+  revertedAt       DateTime?
+  revertedBy       String?
+  revertReason     String?
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  @@index([broadcastMatchId, createdAt])
+  @@index([broadcastMatchId, eventType])
+}
+
+model BroadcastScoreRule {
+  id                     String     @id @default(uuid())
+  tournamentId           String     @unique
+  killPoint              Int        @default(1)
+  placementPointsJson    String     @default("{\"1\":10,\"2\":6,\"3\":5,\"4\":4,\"5\":3,\"6\":2,\"7\":1,\"8\":1}")
+  tieBreakersJson        String     @default("[\"totalPoints\",\"totalWins\",\"totalKills\",\"bestPlacement\"]")
+  // Faz A (yayın motoru v2 şartnamesi bölüm 16) — varsayılan 0 = devre dışı, mevcut
+  // turnuvaların puanı DEĞİŞMEZ. damagePointsPerHundred: her 100 hasar için
+  // kaç puan (kesirli oran yerine tamsayı — SQLite/Prisma Int tutarlılığı).
+  assistPoint            Int        @default(0)
+  damagePointsPerHundred Int        @default(0)
+  // 2026-12-15 — smash point: hedefe ulaşan takım sonraki maçı kazanırsa şampiyon (null = kapalı)
+  smashPointTarget       Int?
+  // 2026-12-15 — takım tamamen elenince (tüm oyuncular ELIMINATED) en kötü boş sıra otomatik yazılır
+  autoEliminationOrder   Boolean    @default(false)
+  // hangi hazır şablondan geldi (yalnız bilgi; değerler yine yukarıdaki alanlarda)
+  templateKey            String?
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+  tournament             Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+}
+
+model BroadcastLiveMatchState {
+  broadcastMatchId String         @id
+  remainingPlayers Int            @default(64)
+  remainingTeams   Int            @default(16)
+  timerSeconds     Int            @default(0)
+  // Aşama 6 — sunucu taraflı otomatik geri sayım. timerSeconds artık "admin
+  // elle yazdığı sabit sayı" değil, countdownEndsAt varsa istemci
+  // (CountdownTimer.js) kalan süreyi bu hedef zamandan kendi hesaplar — saniyede
+  // bir socket emit YAPILMAZ (soket trafiğini şişirmemek için tek seferlik emit).
+  countdownEndsAt  DateTime?
+  circleStage      Int            @default(1)
+  zoneTimerSeconds Int            @default(0)
+  activeScene      String         @default("starting") // starting | live | map | ranking | replay | highlight | wwcd | endgame | incident
+  selectedTeamId   String?
+  selectedPlayerId String?
+  // Denetim madde-11: Program/Preview ayrımı — admin önce previewScene'i
+  // hazırlar, "TAKE" ile activeScene'e kopyalanır ve SADECE o anda yayına gider.
+  previewScene     String?
+  // 2026-12-18 — activeScene en son ne zaman değişti (lib/prisma.js ara katmanı yazar).
+  // Maç kimliksiz OBS linki operatörün en son sahne seçtiği maçı izler (lib/broadcastActiveMatch).
+  sceneChangedAt   DateTime?
+  // Denetim madde-20: "incident" sahnesindeyken izleyiciye gösterilecek
+  // kısa açıklama (ör. "Teknik ara — birazdan devam").
+  incidentReason   String?
+  // 2026-12-20 — teknik ara ayrıntısı {type, startedAt, endsAt, from}; lib/broadcastIncident.js
+  incidentJson     String?
+  // Aşama 11 — Player camera PIP (PDF Faz 8: x=1300 y=820 w=270 h=150,
+  // opsiyonel). Harici bir video kaynağının (Twitch embed, RTMP→HLS player
+  // sayfası vb.) iframe URL'i — admin panelden set edilir, boşsa alan hiç
+  // render edilmez (layout kırılmaz, PDF Faz 20 kuralı).
+  pipStreamUrl     String?
+  // 2026-12-15 — bölge (çember) bitiş anı (gözlemci ya da elle; istemci kalan süreyi hesaplar)
+  zoneEndsAt       DateTime?
+  // 2026-12-15 — geri çağırma (recall) bildirimi: {teamId, playerName, endsAt}
+  recallJson       String?
+  // 2026-12-15 — maç sonu sahne akışı: {steps:[{scene,seconds}], startedAt, index}
+  playlistJson     String?
+  // 2026-12-19 — canlı ekran katmanları (aç/kapa): {sponsor:true,map:false,...}; lib/broadcastLayers.js
+  layersJson       String?
+  // Denetim madde-8: eşzamanlı admin çakışması — TTL'li soft-lock.
+  // lockedAt + LOCK_TTL_MS geçmişse kilit süresi dolmuş sayılır (bkz. broadcastLock.js).
+  lockedBy         String?
+  lockedByName     String?
+  lockedAt         DateTime?
+  updatedAt        DateTime       @updatedAt
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+}
+
+model BroadcastLiveTeamState {
+  broadcastMatchTeamId String             @id
+  aliveCount           Int                @default(4)
+  knockedCount         Int                @default(0)
+  eliminatedCount      Int                @default(0)
+  highlightColor       String? // seçili takım vurgusu (sarı/mavi)
+  lastEvent            String?
+  updatedAt            DateTime           @updatedAt
+  matchTeam            BroadcastMatchTeam @relation(fields: [broadcastMatchTeamId], references: [id], onDelete: Cascade)
+}
+
+model BroadcastLivePlayerState {
+  broadcastMatchPlayerId String               @id
+  hp                     Int                  @default(100)
+  ammo                   Int?
+  weaponPrimary          String?
+  weaponSecondary        String?
+  utility                String? // JSON: grenades/smoke/med
+  posX                   Float?
+  posY                   Float?
+  updatedAt              DateTime             @updatedAt
+  matchPlayer            BroadcastMatchPlayer @relation(fields: [broadcastMatchPlayerId], references: [id], onDelete: Cascade)
+}
+
+model BroadcastCircle {
+  id               String         @id @default(uuid())
+  broadcastMatchId String
+  stageNumber      Int
+  durationSeconds  Int
+  centerX          Float
+  centerY          Float
+  radius           Float
+  isBlueZone       Boolean        @default(false)
+  startedAt        DateTime       @default(now())
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  @@index([broadcastMatchId, stageNumber])
+}
+
+model BroadcastReplayClip {
+  id               String         @id @default(uuid())
+  broadcastMatchId String
+  timecodeSeconds  Int
+  teamId           String?
+  playerId         String?
+  eventType        String? // CLUTCH | GRENADE | KNOCK | WIPE | OTHER
+  description      String?
+  videoPath        String? // OBS marker veya video dosya yolu
+  // 2026-12-16 tekrar ekranı yenileme: ağır çekim rozeti + son yayına alınma anı
+  // (OBS sayfası yenilense bile ekrandaki tekrar bilgisi kaybolmasın diye payload'a girer)
+  slowMo           Boolean        @default(false)
+  triggeredAt      DateTime?
+  createdBy        String
+  createdAt        DateTime       @default(now())
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  @@index([broadcastMatchId, createdAt])
+}
+
+model BroadcastSponsor {
+  id              String                       @id @default(uuid())
+  organizationId  String
+  name            String
+  logoUrl         String?
+  bannerUrl       String?
+  productImageUrl String?
+  slogan          String?
+  placementsJson  String                       @default("[]") // hangi sahnelerde görünecek: ["live-lower-third","replay","ranking"]
+  rotationOrder   Int                          @default(0)
+  isActive        Boolean                      @default(true)
+  // Faz 6 (Sponsor raporlama, yayın motoru şartnamesi madde 16) — koşan toplamlar,
+  // BroadcastSponsorImpression'dan ayrı tutulur (rapor ekranı hızlı okusun diye,
+  // detay/audit için asıl kaynak impression tablosu).
+  impressionCount Int                          @default(0)
+  clickCount      Int                          @default(0)
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+  organization    Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  impressions     BroadcastSponsorImpression[]
+
+  @@index([organizationId, isActive])
+}
+
+model BroadcastRehearsal {
+  tournamentId       String   @id
+  sourceTournamentId String
+  sourceMatchId      String?
+  createdById        String?
+  createdAt          DateTime @default(now())
+
+  @@index([sourceTournamentId])
+}
+
+model BroadcastSceneLog {
+  id               String   @id @default(uuid())
+  broadcastMatchId String
+  tournamentId     String?
+  scene            String
+  at               DateTime @default(now())
+
+  @@index([tournamentId, at])
+  @@index([broadcastMatchId, at])
+}
+
+model BroadcastSponsorImpression {
+  id               String           @id @default(uuid())
+  sponsorId        String
+  tournamentId     String?
+  broadcastMatchId String?
+  sceneKey         String?
+  eventType        String           @default("IMPRESSION") // IMPRESSION | CLICK | VISIBLE
+  // 2026-12-21 — VISIBLE kaydında sponsorun ekranda kaldığı saniye (görünürlük raporu, lib/broadcastSponsorReport.js)
+  durationSec      Int              @default(0)
+  shownAt          DateTime         @default(now())
+  sponsor          BroadcastSponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@index([sponsorId, shownAt])
+}
+
+model BroadcastOverlayToken {
+  id              String     @id @default(uuid())
+  tournamentId    String
+  tokenHash       String     @unique
+  label           String?
+  // Denetim madde-9: opsiyonel erişim kısıtı — ikisi de null ise (varsayılan)
+  // hiçbir kısıt uygulanmaz, geriye dönük tamamen uyumlu. Admin token üretirken
+  // doldurursa (ör. bilinen OBS makinesinin IP'si) o değerle eşleşmeyen istekler
+  // reddedilir.
+  allowedIp       String?
+  allowedReferrer String?
+  createdBy       String
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  // Faz 5 (güvenlik sertleştirme, yayın motoru şartnamesi madde 10) — opsiyonel süre
+  // sınırı. null ise (varsayılan) süresiz — GERİYE DÖNÜK TAM UYUMLU, mevcut
+  // tokenların hiçbiri etkilenmez.
+  expiresAt       DateTime?
+  // 2026-12-15 (kullanıcı seçimi f1/o3): aynı amaçlı link (ör. "obs:live:<maç>")
+  // yeniden istenince yeni link üretilmez, bu kayıt verilir → ham değer YALNIZ
+  // bu tür kayıtlarda alan şifrelemesiyle (encryptField) saklanır.
+  purpose         String?
+  tokenEnc        String?
+  // Cihaz sınırı: null = sınırsız. Cihaz = IP + tarayıcı kimliği özeti.
+  maxDevices      Int?
+  devicesJson     String?
+  blockedCount    Int        @default(0)
+  createdAt       DateTime   @default(now())
+  tournament      Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId])
+}
+
+model BroadcastPermission {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  permission     String // broadcast.view | .control_scene | .edit_score | .finalize_match | .manage_assets | .manage_sponsors | .view_logs | .obs_token_generate
+  grantedBy      String
+  grantedAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, permission])
+  @@index([organizationId, userId])
+}
+
+model BroadcastDataSource {
+  id                    String         @id @default(uuid())
+  broadcastMatchId      String         @unique
+  // MOCK | MANUAL | OFFICIAL_PCOB | REPLAY_FILE — lib/pubgAdapters/types.js ADAPTER_TYPES
+  adapterType           String         @default("MANUAL")
+  // DISCONNECTED | CONNECTING | CONNECTED | DEGRADED | RECONNECTING | FAILED | MANUAL_MODE | NOT_CONFIGURED
+  connectionStatus      String         @default("DISCONNECTED")
+  observerAccount       String?
+  observerUid           String?
+  activeMap             String?
+  matchStartedAt        DateTime?
+  lastEventAt           DateTime?
+  packetLatencyMs       Int?
+  packetCount           Int            @default(0)
+  errorPacketCount      Int            @default(0)
+  reconnectCount        Int            @default(0)
+  playerCount           Int?
+  teamCount             Int?
+  adapterVersion        String         @default("1.0.0")
+  autoReconnect         Boolean        @default(true)
+  isPaused              Boolean        @default(false)
+  // Faz 2 — Data Collector'ın kendi (backend'den bağımsız) exe sürümü ve
+  // yerel kuyruğunda bekleyen paket sayısı. Collector heartbeat ile günceller.
+  collectorVersion      String?
+  collectorPendingCount Int?
+  // Adapter'a özel ayar (replay için sourceMatchId, mock için tickMs vb.) — JSON-as-string, mevcut configJson idiomuyla tutarlı.
+  configJson            String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  broadcastMatch        BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+}
+
+model BroadcastRawEvent {
+  id               String         @id @default(uuid())
+  broadcastMatchId String
+  sourceEventId    String
+  adapterType      String
+  eventType        String // MATCH_STARTED | PLAYER_KNOCKED | KILL | CIRCLE_CHANGED | ... — bkz. lib/pubgAdapters/types.js NORMALIZED_EVENT_TYPES
+  payloadJson      String
+  receivedAt       DateTime       @default(now())
+  processed        Boolean        @default(false)
+  processedAt      DateTime?
+  processingError  String?
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  @@unique([broadcastMatchId, sourceEventId])
+  @@index([broadcastMatchId, processed])
+  @@index([broadcastMatchId, receivedAt])
+}
+
+model BroadcastCollectorToken {
+  id           String     @id @default(uuid())
+  tournamentId String
+  tokenHash    String     @unique
+  label        String?
+  createdBy    String
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime   @default(now())
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  // Ürün yol haritası — Faz 6, #36 "Genel Canlı Veri Girişi Webhook".
+  // "Admin: Kaynak onaylama". Varsayılan TRUE — mevcut/org-oluşturduğu
+  // tokenlar GERİYE DÖNÜK KIRILMADAN çalışmaya devam eder; admin sadece
+  // ŞÜPHELİ/kötüye kullanılan bir kaynağı onayı geri alarak (isApproved:false)
+  // durdurabilir — ayrı bir onay BEKLEME akışı YOK (v1 kapsamı, opt-out).
+  isApproved        Boolean   @default(true)
+  approvalRevokedBy String?
+  approvalRevokedAt DateTime?
+
+  @@index([tournamentId])
+}
+
+model BroadcastObsBridge {
+  id               String     @id @default(uuid())
+  tournamentId     String
+  bridgeTokenHash  String     @unique
+  label            String?
+  deviceTag        String?
+  studioName       String?
+  ip               String?
+  obsVersion       String?
+  bridgeVersion    String?
+  connectionStatus String     @default("DISCONNECTED") // DISCONNECTED | CONNECTED | OBS_DISCONNECTED
+  scenesJson       String? // son heartbeat'te bildirilen OBS sahne listesi
+  sourcesJson      String? // son heartbeat'te bildirilen kaynak listesi (aktif sahneye göre)
+  lastHeartbeatAt  DateTime?
+  createdBy        String
+  revokedAt        DateTime?
+  createdAt        DateTime   @default(now())
+  tournament       Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId])
+}
+
+model BroadcastDevice {
+  id                 String     @id @default(uuid())
+  tournamentId       String
+  label              String?
+  deviceSecretHash   String     @unique
+  status             String     @default("PENDING") // PENDING | PAIRED | REVOKED
+  obsConnected       Boolean    @default(false)
+  collectorConnected Boolean    @default(false)
+  lastHeartbeatAt    DateTime?
+  deviceVersion      String?
+  hostname           String?
+  createdBy          String
+  pairedAt           DateTime?
+  revokedAt          DateTime?
+  createdAt          DateTime   @default(now())
+  tournament         Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId])
+}
+
+model BroadcastMapConfig {
+  id              String           @id @default(uuid())
+  mapKey          String           @unique
+  name            String
+  imageUrl        String?
+  worldMinX       Float            @default(0)
+  worldMinY       Float            @default(0)
+  worldMaxX       Float            @default(1)
+  worldMaxY       Float            @default(1)
+  rotationDegrees Float            @default(0)
+  scale           Float            @default(1)
+  zoomLevelsJson  String? // ör. [{"label":"Tam","scale":1},{"label":"2x","scale":2}]
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  matches         BroadcastMatch[]
+}
+
+model BroadcastOperatorLock {
+  id           String   @id @default(uuid())
+  scopeId      String
+  lockType     String // SCORE_EDITING | FINALIZATION | LOBBY_MAPPING | THEME_PUBLISHING
+  lockedBy     String
+  lockedByName String?
+  lockedAt     DateTime @default(now())
+
+  @@unique([scopeId, lockType])
+  @@index([scopeId])
+}
+
+model BroadcastIncident {
+  id               String         @id @default(uuid())
+  broadcastMatchId String
+  incidentType     String         @default("OTHER") // SERVER_RESTART | PLAYER_DISCONNECT | OBS_FAILURE | INTERNET_FAILURE | API_FAILURE | GAME_CRASH | ADMIN_REVIEW | OTHER
+  reason           String
+  startedAt        DateTime       @default(now())
+  endedAt          DateTime?
+  createdBy        String
+  resolvedBy       String?
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  @@index([broadcastMatchId])
+}
+
+model BroadcastMatchSnapshot {
+  id               String         @id @default(uuid())
+  broadcastMatchId String
+  reason           String // MATCH_START | INTERVAL | PRE_MANUAL_EDIT | PRE_FINALIZE | POST_FINALIZE | PRE_ROLLBACK
+  stateJson        String
+  createdAt        DateTime       @default(now())
+  broadcastMatch   BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  @@index([broadcastMatchId, createdAt])
+}
+
+model BroadcastOverlaySession {
+  id              String     @id @default(uuid())
+  tournamentId    String
+  tokenId         String? // hangi overlay token ile bağlandığı (BroadcastOverlayToken.id) — token silinebildiği için FK değil, serbest referans
+  socketId        String     @unique
+  scene           String?
+  matchId         String?
+  ip              String?
+  userAgent       String?
+  fps             Int?
+  resolutionW     Int?
+  resolutionH     Int?
+  connectedAt     DateTime   @default(now())
+  lastHeartbeatAt DateTime   @default(now())
+  disconnectedAt  DateTime?
+  tournament      Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId, disconnectedAt])
+}
+
+model BroadcastPlayerCameraSource {
+  id                     String         @id @default(uuid())
+  broadcastMatchId       String
+  broadcastMatchTeamId   String?
+  broadcastMatchPlayerId String?
+  label                  String
+  sourceType             String         @default("BROWSER_URL") // BROWSER_URL | TWITCH_EMBED | YOUTUBE_EMBED | SRT | RTMP | NDI | WHIP
+  url                    String? // BROWSER_URL: doğrudan embed url · TWITCH_EMBED: kanal adı · YOUTUBE_EMBED: video id veya url
+  isMuted                Boolean        @default(true)
+  delayMs                Int            @default(0)
+  posXPct                Float          @default(0.75) // 1920x1080 referans canvas üzerinde 0-1 konum (sol üst köşe)
+  posYPct                Float          @default(0.70)
+  scalePct               Float          @default(0.18) // canvas genişliğine oran (yükseklik 16:9 sabit oranla türetilir)
+  isActive               Boolean        @default(true)
+  createdBy              String
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  broadcastMatch         BroadcastMatch @relation(fields: [broadcastMatchId], references: [id], onDelete: Cascade)
+
+  // Ürün yol haritası — Faz 6, #26 "Mobile Broadcaster Mode". SQLite/
+  // Prisma'da unique kısıt NULL'ları birbirinden AYRI sayar — operatörün eskiden
+  // beri elle eklediği (broadcastMatchPlayerId: null) genel kaynaklar bu
+  // kısıttan ETKİLENMEZ, sadece bir OYUNCUNUN kendi self-servis kaydı
+  // (broadcastMatchPlayerId dolu) maç başına TEK olmaya zorlanır.
+  @@unique([broadcastMatchId, broadcastMatchPlayerId])
+  @@index([broadcastMatchId, isActive])
+}
+
+model BroadcastPrediction {
+  id           String   @id @default(uuid())
+  matchId      String
+  tournamentId String
+  teamId       String
+  voterHash    String
+  createdAt    DateTime @default(now())
+
+  @@unique([matchId, voterHash])
+  @@index([matchId, teamId])
+}
+
+// ── 4WOS herkese açık site (2026-12-27) ─────────────────────────────────────
+// Yayın motorundan bağımsız tanıtım + başvuru sitesi (Desktop/4WOS/site). Kurallar: lib/site.js.
+// Telefon, e-posta, PUBG ID gibi kişisel alanlar herkese açık uçlarda ASLA dönmez.
+
+// Takım kaydı (siteden başvuru ya da panelden ekleme). PENDING → APPROVED olunca sitede görünür.
+model SiteTeam {
+  id             String       @id @default(uuid())
+  slug           String       @unique
+  name           String
+  tag            String?
+  logoUrl        String?
+  bannerUrl      String?
+  description    String?
+  city           String?
+  socialsJson    String       @default("{}") // {instagram, youtube, tiktok, twitch, discord, x}
+  status         String       @default("PENDING") // PENDING | APPROVED | REJECTED | HIDDEN
+  featured       Boolean      @default(false)
+  verified       Boolean      @default(false) // mavi tik: 4STAR resmi takımı (yalnız panelden)
+  verifiedAt     DateTime?
+  sortOrder      Int          @default(0)
+  // kaptan iletişim (gizli)
+  captainName    String?
+  captainPhone   String?
+  captainEmail   String?
+  captainDiscord String?
+  source         String       @default("SITE") // SITE | PANEL
+  consentAt      DateTime?
+  consentVersion String?
+  ipHash         String?
+  reviewNote     String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  guestTeamId    String? // yayın motoruna aktarıldıysa BroadcastGuestTeam.id
+  ownerId        String? // siteden başvuran üye (hesap silinirse boşalır)
+  owner          SiteMember?  @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  players        SitePlayer[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([status, featured])
+}
+
+model SitePlayer {
+  id           String   @id @default(uuid())
+  teamId       String
+  team         SiteTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  nickname     String
+  pubgId       String? // gizli
+  role         String? // IGL | FRAGGER | SUPPORT | SNIPER | SCOUT | FLEX
+  photoUrl     String?
+  isSubstitute Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([teamId])
+}
+
+model SiteSponsor {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  tier        String   @default("SUPPORTER") // MAIN | GOLD | SILVER | SUPPORTER
+  logoUrl     String?
+  description String?
+  websiteUrl  String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, tier])
+}
+
+// Sponsor ol / turnuva düzenletme başvuruları (form içeriği dataJson'da).
+model SiteApplication {
+  id             String   @id @default(uuid())
+  type           String // SPONSOR | TOURNAMENT
+  status         String   @default("NEW") // NEW | IN_REVIEW | ACCEPTED | REJECTED
+  contactName    String
+  contactEmail   String
+  contactPhone   String?
+  title          String // firma adı ya da turnuva adı (listede görünen)
+  dataJson       String   @default("{}")
+  note           String? // yalnız panel
+  consentAt      DateTime?
+  consentVersion String?
+  ipHash         String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([type, status])
+}
+
+// Site içerikleri (ana sayfa yazısı, iletişim, sosyal hesaplar, paketler, gösterilen turnuvalar).
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+// 2026-12-27 — herkese açık site üyelikleri (panel hesaplarından tamamen ayrı).
+model SiteMember {
+  id             String              @id @default(uuid())
+  email          String              @unique
+  passwordHash   String
+  displayName    String
+  phone          String?
+  pubgId         String?
+  discord        String?
+  status         String              @default("ACTIVE") // ACTIVE | SUSPENDED
+  consentAt      DateTime?
+  consentVersion String?
+  ipHash         String?
+  lastLoginAt    DateTime?
+  teams          SiteTeam[]
+  sessions       SiteMemberSession[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+}
+
+// Oturum: çerezde rastgele anahtar, burada yalnız SHA-256 özeti tutulur.
+model SiteMemberSession {
+  id         String     @id @default(uuid())
+  memberId   String
+  member     SiteMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  tokenHash  String     @unique
+  expiresAt  DateTime
+  createdAt  DateTime   @default(now())
+  lastSeenAt DateTime   @default(now())
+
+  @@index([memberId])
+}
+
+// 2026-12-27 — site ekleri: haberler, galeri, şifre sıfırlama, haber bülteni
+model SiteNews {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  title       String
+  summary     String?
+  body        String
+  coverUrl    String?
+  status      String    @default("DRAFT") // DRAFT | PUBLISHED
+  publishedAt DateTime?
+  authorId    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, publishedAt])
+}
+
+model SiteGalleryItem {
+  id           String   @id @default(uuid())
+  kind         String   @default("IMAGE") // IMAGE | VIDEO
+  url          String
+  caption      String?
+  tournamentId String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model SiteMemberReset {
+  id        String    @id @default(uuid())
+  memberId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([memberId])
+}
+
+model SiteSubscriber {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  status           String    @default("PENDING") // PENDING | CONFIRMED | UNSUBSCRIBED
+  confirmTokenHash String?   @unique
+  unsubTokenHash   String?   @unique
+  consentAt        DateTime?
+  consentVersion   String?
+  ipHash           String?
+  confirmedAt      DateTime?
+  unsubscribedAt   DateTime?
+  createdAt        DateTime  @default(now())
+}
+
+model SiteNewsletter {
+  id        String   @id @default(uuid())
+  subject   String
+  body      String
+  sentCount Int      @default(0)
+  failCount Int      @default(0)
+  createdBy String?
+  createdAt DateTime @default(now())
+}

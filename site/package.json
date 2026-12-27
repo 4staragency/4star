@@ -1,0 +1,22 @@
+{
+  "name": "4wos-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "4WOS herkese açık site: takımlar, oyuncular, sponsorlar, başvurular",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3200",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0 -p 3200",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "lucide-react": "^1.21.0",
+    "next": "^15.5.29",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^15.5.29"
+  }
+}

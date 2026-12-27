@@ -1,0 +1,555 @@
+// 4WOS site yönetimi (2026-12-27) — panelin "Site" bölümü. Yalnız şirket sahibi ve yönetici
+// (başvurularda kişisel iletişim bilgisi var). Her değişiklik işlem kaydına yazılır.
+const express = require("express");
+const prisma = require("../lib/prisma");
+const site = require("../lib/site");
+const roster = require("../lib/broadcastRoster");
+const { protect, requireAnyRole } = require("../middleware/auth");
+const { writeLog } = require("../middleware/adminLog");
+const { TOURNAMENT_MANAGE_ROLES } = require("../lib/permissions");
+const logger = require("../lib/logger");
+
+const router = express.Router();
+router.use(protect, requireAnyRole(TOURNAMENT_MANAGE_ROLES));
+
+const handle = (fn) => async (req, res) => {
+  try { await fn(req, res); } catch (e) {
+    if (e instanceof site.SiteError) return res.status(e.status).json({ success: false, message: e.message, ...(e.extra || {}) });
+    if (e?.status && e?.message && e.status < 500) return res.status(e.status).json({ success: false, message: e.message });
+    if (e?.code === "P2025") return res.status(404).json({ success: false, message: "Kayıt bulunamadı" });
+    logger.error(e);
+    res.status(500).json({ success: false, message: "Sunucu hatası" });
+  }
+};
+const log = (req, action, entity, id, detail) => writeLog(req.user.id, action, entity, id, `${req.user.username} → ${detail}`, req.ip, req.headers["user-agent"]);
+const teamInclude = { players: { orderBy: [{ isSubstitute: "asc" }, { sortOrder: "asc" }] }, owner: { select: { id: true, email: true, displayName: true } } };
+
+router.get("/summary", handle(async (req, res) => {
+  const [pendingTeams, newSponsor, newTournament, teams, sponsors] = await Promise.all([
+    prisma.siteTeam.count({ where: { status: "PENDING" } }),
+    prisma.siteApplication.count({ where: { type: "SPONSOR", status: "NEW" } }),
+    prisma.siteApplication.count({ where: { type: "TOURNAMENT", status: "NEW" } }),
+    prisma.siteTeam.count({ where: { status: "APPROVED" } }),
+    prisma.siteTeam.count({ where: { status: "APPROVED", verified: true } }),
+    prisma.siteSponsor.count({ where: { isActive: true } }),
+  ]);
+  const members = await prisma.siteMember.count();
+  res.json({ success: true, summary: { pendingTeams, newSponsor, newTournament, teams, sponsors, members } });
+}));
+
+// ── Takımlar ─────────────────────────────────────────────────────────────
+router.get("/teams", handle(async (req, res) => {
+  const verifiedOnly = req.query.status === "VERIFIED";
+  const status = site.TEAM_STATUSES.includes(req.query.status) ? req.query.status : undefined;
+  const q = site.str(req.query.q, 40);
+  const teams = await prisma.siteTeam.findMany({
+    where: { ...(status ? { status } : {}), ...(verifiedOnly ? { verified: true } : {}), ...(q ? { OR: [{ name: { contains: q } }, { tag: { contains: q.toUpperCase() } }] } : {}) },
+    include: teamInclude, orderBy: [{ createdAt: "desc" }], take: 500,
+  });
+  res.json({ success: true, teams: teams.map(site.adminTeam) });
+}));
+
+router.post("/teams", handle(async (req, res) => {
+  const t = await site.createTeam(req.body, { fromSite: false, userId: req.user.id });
+  await log(req, "SITE_TEAM_CREATE", "SiteTeam", t.id, `Site takımı eklendi: ${t.name}`);
+  res.status(201).json({ success: true, team: site.adminTeam(t) });
+}));
+
+router.patch("/teams/:id", handle(async (req, res) => {
+  const before = await prisma.siteTeam.findUnique({ where: { id: req.params.id }, select: { name: true, status: true, verified: true } });
+  if (!before) return res.status(404).json({ success: false, message: "Takım bulunamadı" });
+  const t = await site.updateTeam(req.params.id, req.body || {}, req.user.id);
+  const what = req.body?.verified !== undefined && !!req.body.verified !== before.verified ? (req.body.verified ? "mavi tik verildi" : "mavi tik kaldırıldı") : req.body?.status && req.body.status !== before.status ? `durum ${before.status} → ${t.status}` : Object.keys(req.body || {}).join(", ");
+  await log(req, "SITE_TEAM_UPDATE", "SiteTeam", t.id, `Site takımı güncellendi: ${t.name} (${what})`);
+  let notified = false;
+  if (req.body?.notify && req.body?.status && req.body.status !== before.status) notified = await notifyTeam(t.id).catch(() => false);
+  res.json({ success: true, team: site.adminTeam(t), notified });
+}));
+
+router.delete("/teams/:id", handle(async (req, res) => {
+  const t = await prisma.siteTeam.delete({ where: { id: req.params.id } });
+  await log(req, "SITE_TEAM_DELETE", "SiteTeam", t.id, `Site takımı silindi: ${t.name}`);
+  res.json({ success: true });
+}));
+
+// ── Site üyeleri ─────────────────────────────────────────────────────────
+// Şifre özeti ve oturumlar asla dönmez. Askıya alınan üyenin tüm oturumları kapanır.
+router.get("/members", handle(async (req, res) => {
+  const q = site.str(req.query.q, 60).toLowerCase();
+  const members = await prisma.siteMember.findMany({
+    where: q ? { OR: [{ email: { contains: q } }, { displayName: { contains: q } }] } : {},
+    select: { id: true, email: true, displayName: true, phone: true, pubgId: true, discord: true, status: true, createdAt: true, lastLoginAt: true, _count: { select: { teams: true } } },
+    orderBy: { createdAt: "desc" }, take: 500,
+  });
+  res.json({ success: true, members: members.map(({ _count, ...m }) => ({ ...m, teamCount: _count.teams })) });
+}));
+
+router.patch("/members/:id", handle(async (req, res) => {
+  const status = req.body?.status;
+  if (!["ACTIVE", "SUSPENDED"].includes(status)) return res.status(400).json({ success: false, message: "Geçersiz durum" });
+  const m = await prisma.siteMember.update({ where: { id: req.params.id }, data: { status }, select: { id: true, email: true, status: true } });
+  if (status === "SUSPENDED") await prisma.siteMemberSession.deleteMany({ where: { memberId: m.id } });
+  await log(req, status === "SUSPENDED" ? "SITE_MEMBER_SUSPEND" : "SITE_MEMBER_ACTIVATE", "SiteMember", m.id, `Site üyesi ${status === "SUSPENDED" ? "askıya alındı" : "yeniden açıldı"}: ${m.email}`);
+  res.json({ success: true, member: m });
+}));
+
+// Yayın motoruna aktarma hedefleri: turnuvalar ve maçları
+router.get("/broadcast-targets", handle(async (req, res) => {
+  const tournaments = await prisma.tournament.findMany({
+    where: { status: { not: "CANCELLED" } },
+    select: { id: true, name: true, status: true, startDate: true, broadcastMatches: { select: { id: true, matchNo: true, status: true, mapName: true, _count: { select: { teams: true } } }, orderBy: { matchNo: "asc" } } },
+    orderBy: { startDate: "desc" }, take: 50,
+  });
+  res.json({ success: true, tournaments: tournaments.map((t) => ({ id: t.id, name: t.name, status: t.status, matches: t.broadcastMatches.map((m) => ({ id: m.id, matchNo: m.matchNo, status: m.status, mapName: m.mapName, teamCount: m._count.teams })) })) });
+}));
+
+// Onaylı takımı seçilen maça misafir takım olarak ekler (ad, kısaltma, logo, oyuncu adları).
+// Aynı turnuvaya daha önce aktarıldıysa aynı misafir kaydı kullanılır (genel sıralama maçlar arasında eşleşsin).
+router.post("/teams/:id/transfer", handle(async (req, res) => {
+  const t = await prisma.siteTeam.findUnique({ where: { id: req.params.id }, include: teamInclude });
+  if (!t) return res.status(404).json({ success: false, message: "Takım bulunamadı" });
+  if (t.status !== "APPROVED") return res.status(400).json({ success: false, message: "Önce takımı onaylayın" });
+  const matchId = site.str(req.body?.matchId, 64);
+  const match = matchId ? await prisma.broadcastMatch.findUnique({ where: { id: matchId }, select: { id: true, tournamentId: true, matchNo: true } }) : null;
+  if (!match) return res.status(400).json({ success: false, message: "Maç seçin" });
+  let guestTeamId;
+  if (t.guestTeamId) {
+    const g = await prisma.broadcastGuestTeam.findFirst({ where: { id: t.guestTeamId, tournamentId: match.tournamentId }, select: { id: true } });
+    guestTeamId = g?.id;
+  }
+  const body = {
+    slotNo: req.body?.slotNo,
+    ...(guestTeamId ? { guestTeamId } : { name: t.name, tag: t.tag, logoUrl: t.logoUrl }),
+    players: t.players.filter((p) => !p.isSubstitute).map((p) => p.nickname),
+  };
+  const r = await roster.addGuestTeam(match.id, body, req.user.id);
+  await prisma.siteTeam.update({ where: { id: t.id }, data: { guestTeamId: r.guestTeam.id } });
+  try { require("../lib/broadcastRealtime").emitRosterChanged(req.app.get("io"), match.tournamentId, { matchId: match.id }); } catch { /* yayın ekranı bir sonraki okumada görür */ }
+  await log(req, "SITE_TEAM_TRANSFER", "SiteTeam", t.id, `Yayın motoruna aktarıldı: ${t.name} → maç ${match.matchNo} (#${r.matchTeam.slotNo || "-"})`);
+  res.json({ success: true, slotNo: r.matchTeam.slotNo, players: r.players });
+}));
+
+// ── Sponsorlar ───────────────────────────────────────────────────────────
+router.get("/sponsors", handle(async (req, res) => {
+  res.json({ success: true, sponsors: await prisma.siteSponsor.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }) });
+}));
+
+router.post("/sponsors", handle(async (req, res) => {
+  const data = site.cleanSponsorInput(req.body);
+  const s = await prisma.siteSponsor.create({ data: { ...data, slug: await site.uniqueSlug("siteSponsor", data.name) } });
+  await log(req, "SITE_SPONSOR_CREATE", "SiteSponsor", s.id, `Sponsor eklendi: ${s.name} (${s.tier})`);
+  res.status(201).json({ success: true, sponsor: s });
+}));
+
+router.patch("/sponsors/:id", handle(async (req, res) => {
+  const data = site.cleanSponsorInput(req.body, true);
+  if (data.name) data.slug = await site.uniqueSlug("siteSponsor", data.name, req.params.id);
+  const s = await prisma.siteSponsor.update({ where: { id: req.params.id }, data });
+  await log(req, "SITE_SPONSOR_UPDATE", "SiteSponsor", s.id, `Sponsor güncellendi: ${s.name} (${Object.keys(data).join(", ")})`);
+  res.json({ success: true, sponsor: s });
+}));
+
+router.delete("/sponsors/:id", handle(async (req, res) => {
+  const s = await prisma.siteSponsor.delete({ where: { id: req.params.id } });
+  await log(req, "SITE_SPONSOR_DELETE", "SiteSponsor", s.id, `Sponsor silindi: ${s.name}`);
+  res.json({ success: true });
+}));
+
+// ── Başvurular ───────────────────────────────────────────────────────────
+router.get("/applications", handle(async (req, res) => {
+  const type = site.APP_TYPES.includes(req.query.type) ? req.query.type : undefined;
+  const status = site.APP_STATUSES.includes(req.query.status) ? req.query.status : undefined;
+  const list = await prisma.siteApplication.findMany({ where: { ...(type ? { type } : {}), ...(status ? { status } : {}) }, orderBy: { createdAt: "desc" }, take: 500 });
+  res.json({ success: true, applications: list.map(site.adminApplication) });
+}));
+
+router.patch("/applications/:id", handle(async (req, res) => {
+  const data = {};
+  if (req.body?.status !== undefined) {
+    if (!site.APP_STATUSES.includes(req.body.status)) return res.status(400).json({ success: false, message: "Geçersiz durum" });
+    data.status = req.body.status; data.reviewedBy = req.user.id; data.reviewedAt = new Date();
+  }
+  if (req.body?.note !== undefined) data.note = site.text(req.body.note, 1000) || null;
+  if (!Object.keys(data).length) return res.status(400).json({ success: false, message: "Değişiklik yok" });
+  const a = await prisma.siteApplication.update({ where: { id: req.params.id }, data });
+  await log(req, "SITE_APPLICATION_UPDATE", "SiteApplication", a.id, `${a.type} başvurusu: ${a.title} (${Object.keys(data).join(", ")}${data.status ? ` → ${data.status}` : ""})`);
+  res.json({ success: true, application: site.adminApplication(a) });
+}));
+
+router.delete("/applications/:id", handle(async (req, res) => {
+  const a = await prisma.siteApplication.delete({ where: { id: req.params.id } });
+  await log(req, "SITE_APPLICATION_DELETE", "SiteApplication", a.id, `${a.type} başvurusu silindi: ${a.title}`);
+  res.json({ success: true });
+}));
+
+// ── İçerik ───────────────────────────────────────────────────────────────
+router.get("/content", handle(async (req, res) => {
+  const [content, tournaments] = await Promise.all([
+    site.getContent(),
+    prisma.tournament.findMany({ select: { id: true, name: true, status: true, startDate: true }, orderBy: { startDate: "desc" }, take: 100 }),
+  ]);
+  res.json({ success: true, content, tournaments, tiers: site.SPONSOR_TIERS, socials: site.SOCIALS });
+}));
+
+router.put("/content", handle(async (req, res) => {
+  const content = await site.saveContent(req.body || {}, req.user.id);
+  await log(req, "SITE_CONTENT_UPDATE", "SiteSetting", "content", `Site içerikleri güncellendi (${Object.keys(req.body || {}).join(", ")})`);
+  res.json({ success: true, content });
+}));
+
+// ── Haberler (2026-12-27) ────────────────────────────────────────────────
+const cleanNews = (b, partial) => {
+  const d = {};
+  if (!partial || b.title !== undefined) { d.title = site.str(b.title, 140); if (!d.title) throw new site.SiteError(400, "Başlık gerekli"); }
+  if (!partial || b.body !== undefined) { d.body = site.text(b.body, 20000); if (!d.body) throw new site.SiteError(400, "Haber metni gerekli"); }
+  if (b.summary !== undefined) d.summary = site.text(b.summary, 300) || null;
+  if (b.coverUrl !== undefined) d.coverUrl = site.img(b.coverUrl);
+  if (b.status !== undefined) d.status = b.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
+  if (b.publishedAt !== undefined) { const t = b.publishedAt ? new Date(b.publishedAt) : null; d.publishedAt = t && !isNaN(t) ? t : null; }
+  return d;
+};
+router.get("/news", handle(async (req, res) => {
+  res.json({ success: true, news: await prisma.siteNews.findMany({ orderBy: [{ createdAt: "desc" }], take: 300 }) });
+}));
+router.post("/news", handle(async (req, res) => {
+  const d = cleanNews(req.body || {}, false);
+  if (d.status === "PUBLISHED" && !d.publishedAt) d.publishedAt = new Date();
+  const n = await prisma.siteNews.create({ data: { ...d, slug: await site.uniqueSlug("siteNews", d.title), authorId: req.user.id } });
+  await log(req, "SITE_NEWS_CREATE", "SiteNews", n.id, `Haber eklendi: ${n.title} (${n.status})`);
+  res.status(201).json({ success: true, news: n });
+}));
+router.patch("/news/:id", handle(async (req, res) => {
+  const cur = await prisma.siteNews.findUnique({ where: { id: req.params.id } });
+  if (!cur) return res.status(404).json({ success: false, message: "Haber bulunamadı" });
+  const d = cleanNews(req.body || {}, true);
+  if (d.status === "PUBLISHED" && !cur.publishedAt && !d.publishedAt) d.publishedAt = new Date();
+  const n = await prisma.siteNews.update({ where: { id: cur.id }, data: d });
+  await log(req, "SITE_NEWS_UPDATE", "SiteNews", n.id, `Haber güncellendi: ${n.title} (${n.status})`);
+  res.json({ success: true, news: n });
+}));
+router.delete("/news/:id", handle(async (req, res) => {
+  const n = await prisma.siteNews.delete({ where: { id: req.params.id } });
+  await log(req, "SITE_NEWS_DELETE", "SiteNews", n.id, `Haber silindi: ${n.title}`);
+  res.json({ success: true });
+}));
+
+// ── Galeri ve tanıtım videosu ────────────────────────────────────────────
+const VIDEO_RE = /^\/uploads\/videos\/[A-Za-z0-9_.-]+\.(mp4|webm)$/i;
+router.get("/gallery", handle(async (req, res) => {
+  res.json({ success: true, items: await prisma.siteGalleryItem.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] }) });
+}));
+router.post("/gallery", handle(async (req, res) => {
+  const b = req.body || {};
+  const kind = b.kind === "VIDEO" ? "VIDEO" : "IMAGE";
+  const url = kind === "VIDEO" ? (VIDEO_RE.test(String(b.url || "")) ? b.url : null) : site.img(b.url);
+  if (!url) throw new site.SiteError(400, kind === "VIDEO" ? "Önce videoyu yükleyin" : "Önce görseli yükleyin");
+  const tournamentId = site.str(b.tournamentId, 64) || null;
+  const it = await prisma.siteGalleryItem.create({ data: { kind, url, caption: site.str(b.caption, 160) || null, tournamentId, sortOrder: Number.isInteger(b.sortOrder) ? b.sortOrder : 0 } });
+  await log(req, "SITE_GALLERY_CREATE", "SiteGalleryItem", it.id, `Galeriye ${kind === "VIDEO" ? "video" : "görsel"} eklendi`);
+  res.status(201).json({ success: true, item: it });
+}));
+router.patch("/gallery/:id", handle(async (req, res) => {
+  const b = req.body || {}; const d = {};
+  if (b.caption !== undefined) d.caption = site.str(b.caption, 160) || null;
+  if (b.tournamentId !== undefined) d.tournamentId = site.str(b.tournamentId, 64) || null;
+  if (Number.isInteger(b.sortOrder)) d.sortOrder = b.sortOrder;
+  const it = await prisma.siteGalleryItem.update({ where: { id: req.params.id }, data: d });
+  res.json({ success: true, item: it });
+}));
+router.delete("/gallery/:id", handle(async (req, res) => {
+  const it = await prisma.siteGalleryItem.delete({ where: { id: req.params.id } });
+  await log(req, "SITE_GALLERY_DELETE", "SiteGalleryItem", it.id, "Galeriden öğe silindi");
+  res.json({ success: true });
+}));
+
+// Video yükleme (MP4/WEBM, en çok 60 MB) — uploads/videos (herkese açık static)
+const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
+const VIDEO_DIR = path.join(__dirname, "../uploads/videos");
+if (!fs.existsSync(VIDEO_DIR)) fs.mkdirSync(VIDEO_DIR, { recursive: true });
+const videoUpload = multer({
+  storage: multer.diskStorage({ destination: (r, f, cb) => cb(null, VIDEO_DIR), filename: (r, f, cb) => cb(null, `vid_${Date.now()}_${Math.random().toString(36).slice(2)}${path.extname(f.originalname).toLowerCase()}`) }),
+  limits: { fileSize: 60 * 1024 * 1024 },
+  fileFilter: (r, f, cb) => ([".mp4", ".webm"].includes(path.extname(f.originalname).toLowerCase()) ? cb(null, true) : cb(new Error("Yalnız MP4 ya da WEBM video yüklenebilir"))),
+});
+function videoMagicOk(file) {
+  const fd = fs.openSync(file, "r"); const buf = Buffer.alloc(12); fs.readSync(fd, buf, 0, 12, 0); fs.closeSync(fd);
+  return buf.slice(4, 8).toString("latin1") === "ftyp" || buf.slice(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+}
+router.post("/upload-video", (req, res, next) => videoUpload.single("video")(req, res, (err) => (err ? res.status(400).json({ success: false, message: err.code === "LIMIT_FILE_SIZE" ? "Video en çok 60 MB olabilir" : err.message }) : next())), handle(async (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, message: "Dosya seçilmedi" });
+  if (!videoMagicOk(req.file.path)) { fs.unlink(req.file.path, () => {}); return res.status(400).json({ success: false, message: "Dosya geçerli bir MP4/WEBM videosu değil" }); }
+  await log(req, "SITE_VIDEO_UPLOAD", "SiteGalleryItem", req.file.filename, `Video yüklendi (${Math.round(req.file.size / 1024 / 1024)} MB)`);
+  res.json({ success: true, url: `/uploads/videos/${req.file.filename}` });
+}));
+
+// ── E-posta durumu, bülten aboneleri ve gönderim ─────────────────────────
+const mailer = require("../lib/mailer");
+router.get("/mail-status", handle(async (req, res) => {
+  res.json({ success: true, mail: await mailer.verify() });
+}));
+router.get("/subscribers", handle(async (req, res) => {
+  const [counts, list, sent] = await Promise.all([
+    prisma.siteSubscriber.groupBy({ by: ["status"], _count: true }),
+    prisma.siteSubscriber.findMany({ where: { status: "CONFIRMED" }, select: { id: true, email: true, confirmedAt: true }, orderBy: { confirmedAt: "desc" }, take: 500 }),
+    prisma.siteNewsletter.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
+  ]);
+  res.json({ success: true, counts: Object.fromEntries(counts.map((c) => [c.status, c._count])), subscribers: list, sent, mailConfigured: mailer.isConfigured() });
+}));
+let sending = false;
+router.post("/newsletter/send", handle(async (req, res) => {
+  if (!mailer.isConfigured()) return res.status(503).json({ success: false, message: "E-posta servisi kurulu değil (.env SMTP ayarları)" });
+  if (sending) return res.status(409).json({ success: false, message: "Bir bülten zaten gönderiliyor" });
+  const subject = site.str(req.body?.subject, 140); const body = site.text(req.body?.body, 8000);
+  if (!subject || !body) return res.status(400).json({ success: false, message: "Konu ve metin gerekli" });
+  const subs = await prisma.siteSubscriber.findMany({ where: { status: "CONFIRMED" }, select: { id: true, email: true } });
+  if (!subs.length) return res.status(400).json({ success: false, message: "Onaylı abone yok" });
+  const nl = await prisma.siteNewsletter.create({ data: { subject, body, createdBy: req.user.id } });
+  await log(req, "SITE_NEWSLETTER_SEND", "SiteNewsletter", nl.id, `Bülten gönderimi başladı: ${subject} (${subs.length} abone)`);
+  res.status(202).json({ success: true, id: nl.id, total: subs.length });
+  sending = true;
+  (async () => {
+    let ok = 0; let fail = 0;
+    for (const s of subs) {
+      // Her alıcıya kendine özel abonelikten çıkma bağlantısı (yeni anahtar; eskisi geçersizleşir)
+      const tok = require("crypto").randomBytes(24).toString("base64url");
+      try {
+        await prisma.siteSubscriber.update({ where: { id: s.id }, data: { unsubTokenHash: require("crypto").createHash("sha256").update(tok).digest("hex") } });
+        const unsubUrl = `${mailer.siteUrl()}/bulten?ayril=${tok}`;
+        await mailer.send({ to: s.email, subject, title: subject, paragraphs: body.split(/\n{2,}/), footer: `Bu bülteni ${s.email} adresiyle abone olduğunuz için aldınız. Abonelikten çıkmak için: ${unsubUrl}`, headers: { "List-Unsubscribe": `<${unsubUrl}>` } });
+        ok++;
+      } catch { fail++; }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await prisma.siteNewsletter.update({ where: { id: nl.id }, data: { sentCount: ok, failCount: fail } }).catch(() => {});
+    logger.info(`Bülten gönderildi: ${ok} başarılı, ${fail} başarısız`);
+  })().finally(() => { sending = false; });
+}));
+
+// ═══ Profesyonel panel ekleri (2026-12-27): genel bakış, arama, toplu işlem, dışa aktarma, kayıtlar ═══
+const DAY = 864e5;
+
+// Genel bakış: bekleyen işler, sayılar, son hareketler
+router.get("/dashboard", handle(async (req, res) => {
+  const since7 = new Date(Date.now() - 7 * DAY);
+  const [pendingTeams, approvedTeams, verifiedTeams, players, newSponsor, newTournament, members, members7, subsConfirmed, subsPending, newsPublished, newsDraft, gallery, sponsors, content] = await Promise.all([
+    prisma.siteTeam.count({ where: { status: "PENDING" } }),
+    prisma.siteTeam.count({ where: { status: "APPROVED" } }),
+    prisma.siteTeam.count({ where: { status: "APPROVED", verified: true } }),
+    prisma.sitePlayer.count({ where: { team: { status: "APPROVED" } } }),
+    prisma.siteApplication.count({ where: { type: "SPONSOR", status: "NEW" } }),
+    prisma.siteApplication.count({ where: { type: "TOURNAMENT", status: "NEW" } }),
+    prisma.siteMember.count(),
+    prisma.siteMember.count({ where: { createdAt: { gte: since7 } } }),
+    prisma.siteSubscriber.count({ where: { status: "CONFIRMED" } }),
+    prisma.siteSubscriber.count({ where: { status: "PENDING" } }),
+    prisma.siteNews.count({ where: { status: "PUBLISHED" } }),
+    prisma.siteNews.count({ where: { status: "DRAFT" } }),
+    prisma.siteGalleryItem.count(),
+    prisma.siteSponsor.count({ where: { isActive: true } }),
+    site.getContent(),
+  ]);
+  const [recentTeams, recentApps, recentMembers, logs] = await Promise.all([
+    prisma.siteTeam.findMany({ orderBy: { createdAt: "desc" }, take: 6, select: { id: true, name: true, tag: true, logoUrl: true, status: true, source: true, createdAt: true } }),
+    prisma.siteApplication.findMany({ orderBy: { createdAt: "desc" }, take: 6, select: { id: true, type: true, title: true, contactName: true, status: true, createdAt: true } }),
+    prisma.siteMember.findMany({ orderBy: { createdAt: "desc" }, take: 6, select: { id: true, displayName: true, email: true, createdAt: true } }),
+    prisma.adminLog.findMany({ where: { action: { startsWith: "SITE_" } }, orderBy: { createdAt: "desc" }, take: 12, select: { id: true, action: true, detail: true, createdAt: true, admin: { select: { username: true } } } }),
+  ]);
+  // Ana sayfada boş kalan / eksik ayarlar (yapılacaklar listesi)
+  const todo = [];
+  if (!content.tournamentIds?.length) todo.push({ key: "tournaments", text: "Sitede gösterilecek turnuva seçilmedi", tab: "content", section: "home" });
+  if (!content.companyName) todo.push({ key: "company", text: "Şirket unvanı girilmedi (yasal sayfalarda taslak uyarısı görünüyor)", tab: "content", section: "company" });
+  if (!content.contactEmail) todo.push({ key: "email", text: "İletişim e-postası girilmedi", tab: "content", section: "company" });
+  if (!require("../lib/mailer").isConfigured()) todo.push({ key: "mail", text: "E-posta servisi kurulu değil (şifre sıfırlama ve bülten kapalı)", tab: "newsletter" });
+  if (!sponsors) todo.push({ key: "sponsors", text: "Sitede gösterilen sponsor yok", tab: "sponsors" });
+  if (!newsPublished) todo.push({ key: "news", text: "Yayında haber yok", tab: "news" });
+  // Geçici "ÖRNEK" bilgiler gerçekleriyle değiştirilene kadar uyarı ver
+  const ornekAlan = [["companyName", "şirket unvanı"], ["contactAddress", "adres"], ["contactEmail", "e-posta"], ["contactPhone", "telefon"], ["companyTaxOffice", "vergi dairesi"], ["companyTaxNo", "vergi no"], ["mersisNo", "MERSİS"]]
+    .filter(([k]) => { const v = String(content[k] || ""); return /ÖRNEK|\.example$|^0850 000|^1111111111$|^0{16}$/i.test(v); }).map(([, l]) => l);
+  if (ornekAlan.length) todo.unshift({ key: "ornek", text: `Örnek (geçici) bilgiler var: ${ornekAlan.join(", ")}. Gerçekleriyle değiştirin`, tab: "content", section: "company", danger: true });
+  const ornekSponsor = await prisma.siteSponsor.count({ where: { name: { startsWith: "ÖRNEK" } } });
+  const [ornekTakim, ornekHaber, ornekGaleri, ornekBasvuru] = await Promise.all([
+    prisma.siteTeam.count({ where: { name: { startsWith: "ÖRNEK" } } }),
+    prisma.siteNews.count({ where: { title: { startsWith: "ÖRNEK" } } }),
+    prisma.siteGalleryItem.count({ where: { caption: { startsWith: "ÖRNEK" } } }),
+    prisma.siteApplication.count({ where: { title: { startsWith: "ÖRNEK" } } }),
+  ]);
+  const ornekDiger = [
+    ornekTakim && `${ornekTakim} takım`, ornekHaber && `${ornekHaber} haber`, ornekGaleri && `${ornekGaleri} galeri görseli`, ornekBasvuru && `${ornekBasvuru} başvuru`,
+    (content.audienceStats || []).some((s) => /ÖRNEK/i.test(s.note || "")) && "kitle rakamları",
+    Object.values(content.socials || {}).some((v) => /example\.com/i.test(v)) && "sosyal medya bağlantıları",
+    /ÖRNEK/i.test(content.announcement || "") && "duyuru şeridi",
+  ].filter(Boolean);
+  if (ornekDiger.length) todo.unshift({ key: "ornekKayit", text: `Örnek içerik var: ${ornekDiger.join(", ")}. Gerçekleriyle değiştirin ya da silin`, tab: "overview", danger: true });
+  if (ornekSponsor) todo.unshift({ key: "ornekSponsor", text: `${ornekSponsor} örnek sponsor sitede görünüyor. Gerçek sponsorlarla değiştirin ya da silin`, tab: "sponsors", danger: true });
+  if (content.maintenanceMode) todo.unshift({ key: "maint", text: "Bakım modu açık: site ziyaretçilere kapalı", tab: "content", section: "maintenance", danger: true });
+  res.json({
+    success: true,
+    counts: { pendingTeams, approvedTeams, verifiedTeams, players, newSponsor, newTournament, members, members7, subsConfirmed, subsPending, newsPublished, newsDraft, gallery, sponsors },
+    recent: { teams: recentTeams, applications: recentApps, members: recentMembers }, logs, todo,
+    maintenance: !!content.maintenanceMode,
+  });
+}));
+
+// Her yerden arama: takım, oyuncu, üye, başvuru, haber, sponsor
+router.get("/search", handle(async (req, res) => {
+  const q = site.str(req.query.q, 60);
+  if (q.length < 2) return res.json({ success: true, results: [] });
+  const ql = q.toLowerCase();
+  const [teams, players, members, apps, news, sponsors] = await Promise.all([
+    prisma.siteTeam.findMany({ where: { OR: [{ name: { contains: q } }, { tag: { contains: q.toUpperCase() } }, { captainName: { contains: q } }, { captainEmail: { contains: ql } }, { captainPhone: { contains: q } }] }, take: 6, select: { id: true, name: true, tag: true, status: true } }),
+    prisma.sitePlayer.findMany({ where: { OR: [{ nickname: { contains: q } }, { pubgId: { contains: q } }] }, take: 6, select: { id: true, nickname: true, team: { select: { id: true, name: true, status: true } } } }),
+    prisma.siteMember.findMany({ where: { OR: [{ email: { contains: ql } }, { displayName: { contains: q } }, { phone: { contains: q } }] }, take: 6, select: { id: true, displayName: true, email: true } }),
+    prisma.siteApplication.findMany({ where: { OR: [{ title: { contains: q } }, { contactName: { contains: q } }, { contactEmail: { contains: ql } }] }, take: 6, select: { id: true, type: true, title: true, status: true } }),
+    prisma.siteNews.findMany({ where: { title: { contains: q } }, take: 4, select: { id: true, title: true, status: true } }),
+    prisma.siteSponsor.findMany({ where: { name: { contains: q } }, take: 4, select: { id: true, name: true } }),
+  ]);
+  const results = [
+    ...teams.map((t) => ({ kind: "team", id: t.id, title: `${t.name}${t.tag ? ` (${t.tag})` : ""}`, sub: "Takım", status: t.status, tab: "teams" })),
+    ...players.map((p) => ({ kind: "player", id: p.team.id, title: p.nickname, sub: `Oyuncu · ${p.team.name}`, status: p.team.status, tab: "teams" })),
+    ...members.map((m) => ({ kind: "member", id: m.id, title: m.displayName, sub: `Üye · ${m.email}`, tab: "members" })),
+    ...apps.map((a) => ({ kind: "application", id: a.id, title: a.title, sub: a.type === "SPONSOR" ? "Sponsor başvurusu" : "Turnuva başvurusu", status: a.status, tab: a.type === "SPONSOR" ? "sponsorApps" : "tournamentApps" })),
+    ...news.map((n) => ({ kind: "news", id: n.id, title: n.title, sub: n.status === "PUBLISHED" ? "Haber · yayında" : "Haber · taslak", tab: "news" })),
+    ...sponsors.map((s) => ({ kind: "sponsor", id: s.id, title: s.name, sub: "Sponsor", tab: "sponsors" })),
+  ];
+  res.json({ success: true, results });
+}));
+
+// İşlem kayıtları (yalnız site işlemleri)
+router.get("/logs", handle(async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const q = site.str(req.query.q, 60);
+  const where = { action: { startsWith: "SITE_" }, ...(q ? { OR: [{ detail: { contains: q } }, { action: { contains: q.toUpperCase() } }] } : {}) };
+  const [total, logs] = await Promise.all([
+    prisma.adminLog.count({ where }),
+    prisma.adminLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * 50, take: 50, select: { id: true, action: true, entity: true, entityId: true, detail: true, ip: true, createdAt: true, admin: { select: { username: true } } } }),
+  ]);
+  res.json({ success: true, total, page, pages: Math.max(1, Math.ceil(total / 50)), logs });
+}));
+
+// Toplu işlemler
+router.post("/teams/bulk", handle(async (req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => site.str(x, 64)).filter(Boolean).slice(0, 200);
+  const action = req.body?.action;
+  if (!ids.length) return res.status(400).json({ success: false, message: "Takım seçilmedi" });
+  if (action === "DELETE") {
+    const r = await prisma.siteTeam.deleteMany({ where: { id: { in: ids } } });
+    await log(req, "SITE_TEAM_BULK_DELETE", "SiteTeam", ids.join(",").slice(0, 190), `${r.count} takım toplu silindi`);
+    return res.json({ success: true, count: r.count });
+  }
+  if (action === "VERIFY" || action === "UNVERIFY") {
+    const on = action === "VERIFY";
+    // Mavi tik yalnız yayındaki takıma verilir
+    const r = await prisma.siteTeam.updateMany({ where: { id: { in: ids }, ...(on ? { status: "APPROVED" } : {}) }, data: { verified: on, verifiedAt: on ? new Date() : null } });
+    await log(req, "SITE_TEAM_BULK_VERIFY", "SiteTeam", ids.join(",").slice(0, 190), `${r.count} takıma mavi tik ${on ? "verildi" : "kaldırıldı"}`);
+    return res.json({ success: true, count: r.count });
+  }
+  if (!site.TEAM_STATUSES.includes(action)) return res.status(400).json({ success: false, message: "Geçersiz işlem" });
+  const r = await prisma.siteTeam.updateMany({ where: { id: { in: ids } }, data: { status: action, reviewedAt: new Date(), reviewedBy: req.user.id, ...(action !== "APPROVED" ? { verified: false, verifiedAt: null } : {}) } });
+  await log(req, "SITE_TEAM_BULK_STATUS", "SiteTeam", ids.join(",").slice(0, 190), `${r.count} takım toplu güncellendi → ${action}`);
+  if (req.body?.notify) for (const id of ids) await notifyTeam(id).catch(() => {});
+  res.json({ success: true, count: r.count });
+}));
+router.post("/applications/bulk", handle(async (req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => site.str(x, 64)).filter(Boolean).slice(0, 200);
+  const action = req.body?.action;
+  if (!ids.length) return res.status(400).json({ success: false, message: "Başvuru seçilmedi" });
+  if (action === "DELETE") {
+    const r = await prisma.siteApplication.deleteMany({ where: { id: { in: ids } } });
+    await log(req, "SITE_APPLICATION_BULK_DELETE", "SiteApplication", ids.join(",").slice(0, 190), `${r.count} başvuru toplu silindi`);
+    return res.json({ success: true, count: r.count });
+  }
+  if (!site.APP_STATUSES.includes(action)) return res.status(400).json({ success: false, message: "Geçersiz işlem" });
+  const r = await prisma.siteApplication.updateMany({ where: { id: { in: ids } }, data: { status: action } });
+  await log(req, "SITE_APPLICATION_BULK_STATUS", "SiteApplication", ids.join(",").slice(0, 190), `${r.count} başvuru toplu güncellendi → ${action}`);
+  res.json({ success: true, count: r.count });
+}));
+
+// Takım sahibine sonuç e-postası (yalnız onay/ret; e-posta servisi kuruluysa)
+async function notifyTeam(id) {
+  const mailer = require("../lib/mailer");
+  if (!mailer.isConfigured()) return false;
+  const t = await prisma.siteTeam.findUnique({ where: { id }, include: { owner: { select: { email: true, displayName: true } } } });
+  const to = t?.owner?.email || t?.captainEmail;
+  if (!t || !to || !["APPROVED", "REJECTED"].includes(t.status)) return false;
+  const ok = t.status === "APPROVED";
+  await mailer.send({
+    to, subject: ok ? `${t.name} başvurunuz onaylandı` : `${t.name} başvurunuz hakkında`,
+    title: ok ? "Takımınız yayında" : "Başvurunuz onaylanmadı",
+    paragraphs: ok
+      ? [`Merhaba ${t.owner?.displayName || t.captainName || ""},`, `${t.name} takım başvurunuz onaylandı ve takımınız sitede yayında. Turnuva duyuruları için bizi takip etmeyi unutmayın.`]
+      : [`Merhaba ${t.owner?.displayName || t.captainName || ""},`, `${t.name} takım başvurunuz şu an için onaylanmadı. Bilgilerinizi güncelleyip yeniden başvurabilir ya da sorularınız için bizimle iletişime geçebilirsiniz.`],
+    button: ok ? { label: "Takım sayfası", url: `${mailer.siteUrl()}/takimlar/${t.slug}` } : { label: "Hesabım", url: `${mailer.siteUrl()}/hesabim` },
+  });
+  return true;
+}
+router.post("/teams/:id/notify", handle(async (req, res) => {
+  const sent = await notifyTeam(req.params.id);
+  if (!sent) return res.status(400).json({ success: false, message: "E-posta gönderilemedi: e-posta servisi kurulu değil, takımın e-postası yok ya da durum onay/ret değil" });
+  await log(req, "SITE_TEAM_NOTIFY", "SiteTeam", req.params.id, "Takıma sonuç e-postası gönderildi");
+  res.json({ success: true });
+}));
+
+// Üye ayrıntısı, oturum kapatma, silme
+router.get("/members/:id", handle(async (req, res) => {
+  const m = await prisma.siteMember.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, email: true, displayName: true, phone: true, pubgId: true, discord: true, status: true, createdAt: true, lastLoginAt: true, consentAt: true, consentVersion: true,
+      teams: { select: { id: true, name: true, tag: true, status: true, createdAt: true } }, _count: { select: { sessions: true } } },
+  });
+  if (!m) return res.status(404).json({ success: false, message: "Üye bulunamadı" });
+  const { _count, ...rest } = m;
+  res.json({ success: true, member: { ...rest, sessionCount: _count.sessions } });
+}));
+router.post("/members/:id/logout-all", handle(async (req, res) => {
+  const r = await prisma.siteMemberSession.deleteMany({ where: { memberId: req.params.id } });
+  await log(req, "SITE_MEMBER_LOGOUT_ALL", "SiteMember", req.params.id, `Üyenin tüm oturumları kapatıldı (${r.count})`);
+  res.json({ success: true, count: r.count });
+}));
+router.delete("/members/:id", handle(async (req, res) => {
+  const m = await prisma.siteMember.findUnique({ where: { id: req.params.id }, select: { id: true, email: true } });
+  if (!m) return res.status(404).json({ success: false, message: "Üye bulunamadı" });
+  await prisma.$transaction(async (tx) => {
+    await tx.siteTeam.deleteMany({ where: { ownerId: m.id, status: { in: ["PENDING", "REJECTED"] } } });
+    await tx.siteTeam.updateMany({ where: { ownerId: m.id }, data: { ownerId: null } });
+    await tx.siteMemberReset.deleteMany({ where: { memberId: m.id } });
+    await tx.siteMember.delete({ where: { id: m.id } });
+  });
+  await log(req, "SITE_MEMBER_DELETE", "SiteMember", m.id, `Site üyesi silindi: ${m.email}`);
+  res.json({ success: true });
+}));
+
+// CSV dışa aktarma (Excel'de Türkçe karakter için BOM'lu, ; ayraçlı)
+const csvCell = (v) => { let s = v == null ? "" : v instanceof Date ? v.toISOString().replace("T", " ").slice(0, 16) : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const toCsv = (head, rows) => "\uFEFF" + [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
+router.get("/export/:kind", handle(async (req, res) => {
+  const kind = req.params.kind;
+  let name; let csv;
+  if (kind === "teams") {
+    const teams = await prisma.siteTeam.findMany({ include: { players: true, owner: { select: { email: true } } }, orderBy: { createdAt: "desc" } });
+    name = "takimlar";
+    csv = toCsv(["Takım", "Kısaltma", "Şehir", "Durum", "Resmi (mavi tik)", "Kaynak", "Kaptan", "Telefon", "E-posta", "Discord", "Hesap", "Oyuncular (ad / PUBG ID)", "Kayıt"],
+      teams.map((t) => [t.name, t.tag, t.city, t.status, t.verified ? "Evet" : "Hayır", t.source, t.captainName, t.captainPhone, t.captainEmail, t.captainDiscord, t.owner?.email, t.players.map((p) => `${p.nickname}${p.pubgId ? ` / ${p.pubgId}` : ""}${p.isSubstitute ? " (yedek)" : ""}`).join(", "), t.createdAt]));
+  } else if (kind === "members") {
+    const ms = await prisma.siteMember.findMany({ orderBy: { createdAt: "desc" }, select: { displayName: true, email: true, phone: true, pubgId: true, discord: true, status: true, createdAt: true, lastLoginAt: true } });
+    name = "uyeler";
+    csv = toCsv(["Ad", "E-posta", "Telefon", "PUBG ID", "Discord", "Durum", "Kayıt", "Son giriş"], ms.map((m) => [m.displayName, m.email, m.phone, m.pubgId, m.discord, m.status, m.createdAt, m.lastLoginAt]));
+  } else if (kind === "sponsor-applications" || kind === "tournament-applications") {
+    const type = kind.startsWith("sponsor") ? "SPONSOR" : "TOURNAMENT";
+    const as = await prisma.siteApplication.findMany({ where: { type }, orderBy: { createdAt: "desc" } });
+    name = type === "SPONSOR" ? "sponsor-basvurulari" : "turnuva-basvurulari";
+    csv = toCsv(["Başlık", "Kişi", "Telefon", "E-posta", "Durum", "İç not", "Ayrıntılar", "Tarih"], as.map((a) => [a.title, a.contactName, a.contactPhone, a.contactEmail, a.status, a.note, Object.entries(site.parseJson(a.dataJson, {})).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join(" | "), a.createdAt]));
+  } else if (kind === "subscribers") {
+    const ss = await prisma.siteSubscriber.findMany({ where: { status: "CONFIRMED" }, orderBy: { confirmedAt: "desc" }, select: { email: true, confirmedAt: true, consentVersion: true } });
+    name = "bulten-aboneleri";
+    csv = toCsv(["E-posta", "Onay tarihi", "Onay metni sürümü"], ss.map((s) => [s.email, s.confirmedAt, s.consentVersion]));
+  } else return res.status(404).json({ success: false, message: "Bilinmeyen liste" });
+  await log(req, "SITE_EXPORT", "SiteExport", kind, `Dışa aktarıldı: ${name}.csv`);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.send(csv);
+}));
+
+module.exports = router;

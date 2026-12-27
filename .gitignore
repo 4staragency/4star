@@ -1,0 +1,38 @@
+# Bağımlılıklar ve derlemeler
+node_modules/
+.next/
+.next-*/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Gizli ayarlar (yalnız .env.example yüklenir)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cer
+*.pfx
+
+# Veritabanları ve kişisel veri
+*.db
+*.db-journal
+*.db.bak*
+*.sqlite
+backend/uploads/
+backend/private/
+backend/logs/
+*.log
+
+# Yerel yedekler
+.yedek/
+*.bak-*
+*.bak
+
+# Sistem
+.DS_Store
+Thumbs.db
+*.db-shm
+*.db-wal
