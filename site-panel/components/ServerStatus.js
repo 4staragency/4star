@@ -81,7 +81,7 @@ export function ServerTab() {
   const fw = d.services.firewall
 
   return (
-    <div style={{ display: 'grid', gap: 18 }}>
+    <div className="sv-wrap">
       {d.warnings.length ? (
         <div className={`sp-alert ${danger.length ? 'danger' : 'sv-warn'}`} style={{ alignItems: 'flex-start' }}>
           <AlertTriangle size={18} />

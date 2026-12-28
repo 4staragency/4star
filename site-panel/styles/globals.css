@@ -401,4 +401,7 @@ a.btn-secondary,a.btn-primary,a.btn-danger{text-decoration:none}
 .sv-dot.bad{background:#F87171;box-shadow:0 0 8px rgba(248,113,113,.6)}
 .sp-alert.sv-good{background:rgba(74,222,128,.07);border:1px solid #166534;color:#86EFAC}
 .sp-alert.sv-warn{background:rgba(245,158,11,.07);border:1px solid #78350F;color:#FCD34D}
-.sv-log{margin:0;max-height:60vh;overflow:auto;background:#05070B;border:1px solid var(--wos-line);border-radius:8px;padding:12px;font:12px/1.55 ui-monospace,Consolas,monospace;color:#C9CDD6;white-space:pre-wrap;word-break:break-all}
+.sv-log{margin:0;max-height:60vh;overflow:auto;background:#05070B;border:1px solid var(--wos-line);border-radius:8px;padding:12px;font:12px/1.55 ui-monospace,Consolas,monospace;color:#C9CDD6;white-space:pre-wrap;word-break:break-all}.sv-wrap{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.sv-wrap>*{min-width:0}
+.sv-wrap .sp-cols>*{min-width:0}
+@media (max-width:600px){.sv-wrap .sp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sv-wrap .sp-stat-value{font-size:22px}.sv-row{font-size:12.5px}}
