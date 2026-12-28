@@ -23,12 +23,23 @@ const cpuSample = () => os.cpus().reduce((a, c) => {
   const t = c.times; const total = t.user + t.nice + t.sys + t.idle + t.irq;
   return { idle: a.idle + t.idle, total: a.total + total };
 }, { idle: 0, total: 0 });
+// Arka planda 5 sn'de bir ölçülür; panelin kendi isteği (sayfa kontrolleri) ölçümü şişirmesin diye
+// istek anında değil, son tamamlanmış aralığın değeri döner. Örnekleyici ilk istekte başlar.
+let cpuPrev = null, cpuLast = null, cpuTimer = null;
+const cpuTick = () => {
+  const s = cpuSample();
+  if (cpuPrev) { const total = s.total - cpuPrev.total; cpuLast = total > 0 ? Math.round((1 - (s.idle - cpuPrev.idle) / total) * 1000) / 10 : 0; }
+  cpuPrev = s;
+};
 async function cpuPercent() {
-  const a = cpuSample();
-  await new Promise((r) => setTimeout(r, 400));
-  const b = cpuSample();
-  const total = b.total - a.total;
-  return total > 0 ? Math.round((1 - (b.idle - a.idle) / total) * 1000) / 10 : 0;
+  if (!cpuTimer) {
+    cpuTick();
+    cpuTimer = setInterval(cpuTick, 5000);
+    cpuTimer.unref();
+    await new Promise((r) => setTimeout(r, 1000));
+    cpuTick();
+  }
+  return cpuLast ?? 0;
 }
 
 function memory() {
@@ -149,8 +160,9 @@ function dbFile() {
 }
 
 async function collect({ io } = {}) {
-  const [cpu, pm2, nginx, certTimer, fw, git, site, panel] = await Promise.all([
-    cpuPercent(), pm2List(), systemdState("nginx"), systemdState("certbot.timer"), firewall(), gitInfo(),
+  const cpu = await cpuPercent(); // önce: ilk ölçüm aşağıdaki kontrollerle çakışmasın
+  const [pm2, nginx, certTimer, fw, git, site, panel] = await Promise.all([
+    pm2List(), systemdState("nginx"), systemdState("certbot.timer"), firewall(), gitInfo(),
     probe("http://127.0.0.1:3200/"), probe("http://127.0.0.1:3300/"),
   ]);
   const mem = memory();
