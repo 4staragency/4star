@@ -383,3 +383,22 @@ a.btn-secondary,a.btn-primary,a.btn-danger{text-decoration:none}
 .sp-item.verified.sel{border-color:color-mix(in srgb,var(--brand) 60%,transparent)}
 .sp-tickbtn{border-color:rgba(29,155,240,.55)!important;color:#9FD3FA!important}
 .btn-secondary svg,.btn-primary svg{vertical-align:-0.15em}
+
+/* Sunucu durumu (2026-12-28) */
+.sv-meter{cursor:default}
+.sv-meter:hover{transform:none}
+.sv-bar{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;margin:4px 0 2px}
+.sv-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--brand-light));transition:width .6s ease}
+.sv-bar.warn i{background:linear-gradient(90deg,#B45309,#F59E0B)}
+.sv-bar.bad i{background:linear-gradient(90deg,#991B1B,#F87171)}
+.sv-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+.sv-row:last-child{border-bottom:0}
+.sv-row>span{color:#9AA1B0}
+.sv-row>b{color:#ECECEF;font-weight:600;text-align:right;display:inline-flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
+.sv-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;display:inline-block}
+.sv-dot.ok{background:#4ADE80;box-shadow:0 0 8px rgba(74,222,128,.6)}
+.sv-dot.warn{background:#F59E0B;box-shadow:0 0 8px rgba(245,158,11,.5)}
+.sv-dot.bad{background:#F87171;box-shadow:0 0 8px rgba(248,113,113,.6)}
+.sp-alert.sv-good{background:rgba(74,222,128,.07);border:1px solid #166534;color:#86EFAC}
+.sp-alert.sv-warn{background:rgba(245,158,11,.07);border:1px solid #78350F;color:#FCD34D}
+.sv-log{margin:0;max-height:60vh;overflow:auto;background:#05070B;border:1px solid var(--wos-line);border-radius:8px;padding:12px;font:12px/1.55 ui-monospace,Consolas,monospace;color:#C9CDD6;white-space:pre-wrap;word-break:break-all}

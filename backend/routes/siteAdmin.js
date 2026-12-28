@@ -428,6 +428,30 @@ router.get("/logs", handle(async (req, res) => {
   res.json({ success: true, total, page, pages: Math.max(1, Math.ceil(total / 50)), logs });
 }));
 
+// ── Sunucu durumu (2026-12-28) ───────────────────────────────────────────
+// Okuma: şirket sahibi + yönetici. Kayıt okuma ve yeniden başlatma yalnız şirket sahibi.
+const serverStatus = require("../lib/serverStatus");
+const ownerOnly = requireAnyRole(["SUPER_ADMIN"]);
+router.get("/server", handle(async (req, res) => {
+  const status = await serverStatus.collect({ io: req.app.get("io") });
+  res.json({ success: true, canManage: req.user.role === "SUPER_ADMIN", ...status });
+}));
+router.get("/server/logs", ownerOnly, handle(async (req, res) => {
+  const app = String(req.query.app || "");
+  if (!serverStatus.APPS[app]) return res.status(400).json({ success: false, message: "Geçersiz uygulama" });
+  const text = await serverStatus.tailLog(app, req.query.kind === "error" ? "error" : "out");
+  if (text == null) return res.status(404).json({ success: false, message: "Bu uygulama sunucuda bulunamadı" });
+  res.json({ success: true, text });
+}));
+router.post("/server/restart", ownerOnly, handle(async (req, res) => {
+  const app = String(req.body?.app || "");
+  if (!serverStatus.APPS[app]) return res.status(400).json({ success: false, message: "Geçersiz uygulama" });
+  if (!serverStatus.IS_LINUX) return res.status(400).json({ success: false, message: "Yeniden başlatma yalnız canlı sunucuda çalışır" });
+  await log(req, "SITE_SERVER_RESTART", "Server", app, `${serverStatus.APPS[app]} yeniden başlatıldı`);
+  serverStatus.restart(app);
+  res.json({ success: true, message: `${serverStatus.APPS[app]} yeniden başlatılıyor` });
+}));
+
 // Toplu işlemler
 router.post("/teams/bulk", handle(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => site.str(x, 64)).filter(Boolean).slice(0, 200);

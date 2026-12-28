@@ -29,6 +29,7 @@ export const TABS = [
   { key: 'newsletter', label: 'Bülten' },
   { key: 'content', label: 'Site içerikleri' },
   { key: 'logs', label: 'İşlem kayıtları' },
+  { key: 'server', label: 'Sunucu durumu' },
 ]
 
 // ── Takımlar ─────────────────────────────────────────────────────────────

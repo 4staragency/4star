@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, LogOut, Menu, X, ExternalLink, RefreshCw } from 'lucide-react'
+import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, LogOut, Menu, X, ExternalLink, RefreshCw } from 'lucide-react'
 import api, { fetchCurrentUser, logout, ROLE_LABELS, MANAGER_ROLES } from '../lib/api'
 import { Empty } from '../components/ui'
 import { TABS, TeamsTab, ApplicationsTab, MembersTab, SponsorsTab, NewsTab, GalleryTab, NewsletterTab, ContentTab } from '../components/SiteAdmin'
 import { OverviewTab, LogsTab, GlobalSearch } from '../components/SitePro'
+import { ServerTab } from '../components/ServerStatus'
 
-const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, content: Settings, logs: ScrollText }
+const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, content: Settings, logs: ScrollText, server: Server }
 const GROUPS = [
   { label: null, keys: ['overview'] },
   { label: 'Başvurular', keys: ['teams', 'sponsorApps', 'tournamentApps'] },
   { label: 'Topluluk', keys: ['members', 'sponsors', 'newsletter'] },
   { label: 'İçerik', keys: ['news', 'gallery', 'content'] },
-  { label: 'Sistem', keys: ['logs'] },
+  { label: 'Sistem', keys: ['server', 'logs'] },
 ]
 const SUBTITLES = {
   overview: 'Bekleyen işler, sayılar ve son hareketler tek ekranda.',
@@ -27,6 +28,7 @@ const SUBTITLES = {
   newsletter: 'E-posta servisi, aboneler ve bülten gönderimi.',
   content: 'Sitedeki tüm metinler, bölümler, şirket bilgileri, yasal metinler ve bakım modu.',
   logs: 'Sitede yapılan her değişiklik kimin yaptığıyla birlikte.',
+  server: 'İşlemci, bellek, disk, programlar, HTTPS ve güvenlik duvarı. 10 saniyede bir yenilenir.',
 }
 
 // 4STAR site paneli — yayın panelinden ayrı uygulama
@@ -148,6 +150,7 @@ export default function SitePanel() {
                 {tab === 'newsletter' && <NewsletterTab />}
                 {tab === 'content' && <ContentTab section={section} />}
                 {tab === 'logs' && <LogsTab />}
+                {tab === 'server' && <ServerTab />}
               </div>
             </>
           )}

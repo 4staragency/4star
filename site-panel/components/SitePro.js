@@ -18,6 +18,7 @@ const ACTION_LABELS = {
   SITE_MEMBER_DELETE: 'Üye silindi', SITE_MEMBER_LOGOUT_ALL: 'Üye oturumları kapatıldı', SITE_CONTENT_UPDATE: 'Site içerikleri', SITE_EXPORT: 'Dışa aktarma',
   SITE_NEWS_CREATE: 'Haber eklendi', SITE_NEWS_UPDATE: 'Haber güncellendi', SITE_NEWS_DELETE: 'Haber silindi', SITE_GALLERY_CREATE: 'Galeriye eklendi', SITE_GALLERY_UPDATE: 'Galeri güncellendi', SITE_GALLERY_DELETE: 'Galeriden silindi',
   SITE_NEWSLETTER_SEND: 'Bülten gönderildi', SITE_SPONSOR_CREATE: 'Sponsor eklendi', SITE_SPONSOR_UPDATE: 'Sponsor güncellendi', SITE_SPONSOR_DELETE: 'Sponsor silindi',
+  SITE_SERVER_RESTART: 'Program yeniden başlatıldı',
 }
 export const actionLabel = (a) => ACTION_LABELS[a] || a.replace(/^SITE_/, '').replace(/_/g, ' ').toLowerCase()
 
