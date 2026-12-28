@@ -145,6 +145,10 @@ export function ServerTab() {
           <Row label="Sertifika yenileme">{d.services.certTimer ? <><Dot ok={d.services.certTimer === 'active'} warn /> {svc(d.services.certTimer)}</> : '—'}</Row>
           <Row label="Güvenlik duvarı">{fw ? <><Dot ok={fw.active} warn /> {fw.active ? 'Açık' : 'Kapalı'}</> : '—'}</Row>
           <Row label="Açık portlar">{fw?.ports?.length ? fw.ports.join(', ') : '—'}</Row>
+          <Row label="SSH girişi">{d.services.sshPassword == null ? '—' : <><Dot ok={!d.services.sshPassword} /> {d.services.sshPassword ? 'Şifre açık' : 'Yalnız anahtar'}</>}</Row>
+          <Row label="Engellenen IP (fail2ban)">{d.services.fail2ban ?? '—'}</Row>
+          <Row label="Program kullanıcısı">{d.services.appUser ? <><Dot ok={d.services.appUser !== 'root'} warn /> {d.services.appUser}</> : '—'}</Row>
+          <Row label="Son yedek">{d.services.backup?.last ? <><Dot ok={Date.now() - new Date(d.services.backup.last).getTime() < 36 * 3600000} warn /> {fmtDate(d.services.backup.last, true)} · {bytes(d.services.backup.size)} · {d.services.backup.count} adet</> : '—'}</Row>
         </div>
         <div className="card sp-card">
           <div className="sp-card-head"><h3><Lock size={15} style={{ verticalAlign: -2 }} /> HTTPS sertifikası</h3></div>

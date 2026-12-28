@@ -110,8 +110,19 @@ async function systemdState(unit) {
   return out ? out.trim() : "inactive";
 }
 
+// Uygulama root olmayan kullanıcıyla çalışır; güvenlik duvarı, sertifika ve yedek bilgisini root'un
+// 5 dakikada bir yazdığı dosyadan okur (/usr/local/bin/4star-durum, cron).
+const ROOT_STATUS_FILE = "/var/lib/4star/durum.json";
+function rootStatus() {
+  const t = readText(ROOT_STATUS_FILE);
+  if (!t) return null;
+  try { return JSON.parse(t); } catch { return null; }
+}
+
 async function firewall() {
   if (!IS_LINUX) return null;
+  const rs = rootStatus();
+  if (rs?.firewall) return rs.firewall;
   const out = await run("ufw", ["status"]);
   if (!out) return { active: null, ports: [] };
   const active = /Status:\s*active/i.test(out);
@@ -121,6 +132,13 @@ async function firewall() {
 
 function certificates() {
   if (!IS_LINUX) return null;
+  const rs = rootStatus();
+  if (Array.isArray(rs?.certificates)) {
+    return rs.certificates.map((c) => {
+      const validTo = c.validTo ? new Date(c.validTo) : null;
+      return { name: c.name, domains: c.domains || [], validTo: validTo ? validTo.toISOString() : null, daysLeft: validTo ? Math.floor((validTo - Date.now()) / 86400000) : null };
+    });
+  }
   const dir = "/etc/letsencrypt/live";
   let names = [];
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
@@ -190,6 +208,13 @@ async function collect({ io } = {}) {
   if (fw && fw.active === false) warnings.push({ level: "warn", text: "Güvenlik duvarı kapalı." });
   if (!site.ok) warnings.push({ level: "danger", text: "Site yanıt vermiyor." });
   if (!panel.ok) warnings.push({ level: "danger", text: "Site paneli yanıt vermiyor." });
+  const rs = IS_LINUX ? rootStatus() : null;
+  const backup = rs?.backup || null;
+  const banned = rs?.fail2ban ?? null;
+  if (rs?.time && Date.now() - new Date(rs.time).getTime() > 20 * 60000) warnings.push({ level: "warn", text: "Sistem durum bilgisi 20 dakikadır güncellenmedi." });
+  if (IS_LINUX && rs && (!backup?.last || Date.now() - new Date(backup.last).getTime() > 36 * 3600000)) warnings.push({ level: "warn", text: "Son 36 saatte yedek alınmamış." });
+  if (rs?.sshPassword === true) warnings.push({ level: "danger", text: "SSH şifreyle girişe açık." });
+  if (IS_LINUX && os.userInfo().username === "root") warnings.push({ level: "warn", text: "Programlar root yetkisiyle çalışıyor." });
 
   return {
     time: new Date().toISOString(),
@@ -202,7 +227,7 @@ async function collect({ io } = {}) {
     memory: mem,
     disk: dsk,
     processes: pm2,
-    services: { nginx, certTimer, firewall: fw },
+    services: { nginx, certTimer, firewall: fw, backup, fail2ban: banned, sshPassword: rs?.sshPassword ?? null, appUser: os.userInfo().username },
     certificates: certs,
     app: {
       git,
