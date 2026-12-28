@@ -1,4 +1,4 @@
-// Ortak resim yükleme altyapısı — routes/upload.js ve routes/broadcast.js (asset
+// Ortak resim yükleme altyapısı — routes/manage.js ve routes/site.js (asset
 // yükleme, Faz 2) tarafından paylaşılır. Davranış routes/upload.js'in orijinal
 // inline tanımıyla birebir aynıdır, sadece tekrar kullanılabilir hale getirildi.
 const multer = require("multer");

@@ -24,6 +24,7 @@ export const TABS = [
   { key: 'tournamentApps', label: 'Turnuva başvuruları' },
   { key: 'members', label: 'Üyeler' },
   { key: 'sponsors', label: 'Sponsorlar' },
+  { key: 'tournaments', label: 'Turnuvalar' },
   { key: 'news', label: 'Haberler' },
   { key: 'gallery', label: 'Galeri' },
   { key: 'newsletter', label: 'Bülten' },
@@ -216,26 +217,28 @@ function TransferModal({ team, onClose }) {
   const [mid, setMid] = useState('')
   const [slot, setSlot] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.get('/site-admin/broadcast-targets').then((r) => setTargets(r.data.tournaments)).catch((e) => { toast.error(errMsg(e)); setTargets([]) }) }, [])
+  const [connected, setConnected] = useState(true)
+  useEffect(() => { api.get('/site-admin/broadcast-targets').then((r) => { setTargets(r.data.tournaments); setConnected(r.data.connected !== false) }).catch((e) => { toast.error(errMsg(e)); setTargets([]) }) }, [])
   const matches = (targets || []).find((t) => t.id === tid)?.matches || []
   const go = async () => {
     setBusy(true)
     try {
       const r = await api.post(`/site-admin/teams/${team.id}/transfer`, { matchId: mid, slotNo: slot ? Number(slot) : undefined })
-      toast.success(`Aktarıldı${r.data.slotNo ? ` (takım no ${r.data.slotNo})` : ''}: ${r.data.players} oyuncu`)
+      const n = Array.isArray(r.data.players) ? r.data.players.length : Number(r.data.players) || 0
+      toast.success(`Aktarıldı${r.data.slotNo ? ` (takım no ${r.data.slotNo})` : ''}${n ? `: ${n} oyuncu` : ''}`)
       onClose()
     } catch (e) { toast.error(errMsg(e)) }
     setBusy(false)
   }
   return (
-    <Modal title={`Yayın motoruna aktar: ${team.name}`} onClose={onClose}
+    <Modal title={`R7 yayın motoruna aktar: ${team.name}`} onClose={onClose}
       footer={<><button className="btn-secondary" onClick={onClose}>Vazgeç</button><button className="btn-primary" disabled={!mid || busy} onClick={go}>{busy ? 'Aktarılıyor…' : 'Aktar'}</button></>}>
-      <p className="wos-muted" style={{ marginBottom: 12 }}>Takımın adı, kısaltması, logosu ve yedek olmayan oyuncuları seçilen maça kayıtsız (misafir) takım olarak eklenir. Puanlara dokunulmaz. Aynı turnuvanın başka maçına aktarınca aynı takım kaydı kullanılır.</p>
-      {!targets ? <p className="wos-muted">Yükleniyor…</p> : (
+      <p className="wos-muted" style={{ marginBottom: 12 }}>Takımın adı, kısaltması, logosu ve yedek olmayan oyuncuları R7 yayın motorunda seçilen maça misafir takım olarak eklenir (Partner API). Puanlara dokunulmaz. Aynı turnuvanın başka maçına aktarınca aynı takım kaydı kullanılır.</p>
+      {!targets ? <p className="wos-muted">Yükleniyor…</p> : !connected ? <Empty>R7 yayın motoru bağlı değil. Sunucuda R7_API_URL ve R7_API_KEY ayarlanınca aktarım açılır.</Empty> : (
         <div style={{ display: 'grid', gap: 10 }}>
           <Field label="Turnuva"><select className="input" value={tid} onChange={(e) => { setTid(e.target.value); setMid('') }}><option value="">Seçin</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
-          <Field label="Maç"><select className="input" value={mid} onChange={(e) => setMid(e.target.value)} disabled={!tid}><option value="">Seçin</option>{matches.map((m) => <option key={m.id} value={m.id}>Maç {m.matchNo}{m.mapName ? ` · ${m.mapName}` : ''} · {m.teamCount} takım · {m.status}</option>)}</select></Field>
-          <Field label="Takım numarası (slot)" hint="Oyundaki takım numarası. Boş bırakılırsa sonra Kadro bölümünden verilir."><input className="input" type="number" min={1} max={25} value={slot} onChange={(e) => setSlot(e.target.value)} style={{ maxWidth: 120 }} /></Field>
+          <Field label="Maç"><select className="input" value={mid} onChange={(e) => setMid(e.target.value)} disabled={!tid}><option value="">Seçin</option>{matches.map((m) => <option key={m.id} value={m.id}>Maç {m.matchNo}{m.mapName ? ` · ${m.mapName}` : ''}{m.teamCount != null ? ` · ${m.teamCount} takım` : ''} · {m.status}</option>)}</select></Field>
+          <Field label="Takım numarası (slot)" hint="Oyundaki takım numarası. Boş bırakılırsa sonra R7 yayın motorunun Kadro bölümünden verilir."><input className="input" type="number" min={1} max={25} value={slot} onChange={(e) => setSlot(e.target.value)} style={{ maxWidth: 120 }} /></Field>
         </div>
       )}
     </Modal>
@@ -419,7 +422,7 @@ export function SponsorsTab() {
   return (
     <div className="card" style={{ padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10, flexWrap: 'wrap' }}>
-        <p className="wos-muted" style={{ margin: 0 }}>Sitedeki sponsor vitrini. Yayın ekranlarındaki sponsorlar ayrıdır (yayın paneli → Sponsorlar).</p>
+        <p className="wos-muted" style={{ margin: 0 }}>Sitedeki sponsor vitrini. Yayın ekranlarındaki sponsorlar ayrıdır (R7 yayın motorunda yönetilir).</p>
         <button className="btn-primary" onClick={() => setEdit({ name: '', tier: 'GOLD', logoUrl: null, description: '', websiteUrl: '', isActive: true, sortOrder: 0 })}>+ Sponsor ekle</button>
       </div>
       {!list ? <p className="wos-muted">Yükleniyor…</p> : !list.length ? <Empty>Henüz sponsor yok.</Empty> : (

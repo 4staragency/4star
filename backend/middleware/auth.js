@@ -2,7 +2,6 @@
 // alınmadı; yerine: hesap pasifse giriş yok, token sürümü (tokenVersion) eşleşmeli.
 const jwt = require("jsonwebtoken");
 const prisma = require("../lib/prisma");
-const { BROADCAST_MANAGE_ROLES } = require("../lib/permissions");
 
 const getClientIp = (req) =>
   (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket?.remoteAddress || null;
@@ -68,24 +67,7 @@ const superAdminOnly = (req, res, next) => {
   next();
 };
 
-// Yayın rolleri her zaman geçer; role=USER için BroadcastPermission kaydı aranır.
-const requireBroadcastPermission = (permission, getOrganizationId) => async (req, res, next) => {
-  try {
-    if (BROADCAST_MANAGE_ROLES.includes(req.user?.role)) return next();
-    const organizationId = await getOrganizationId(req);
-    if (organizationId) {
-      const grant = await prisma.broadcastPermission.findUnique({
-        where: { organizationId_userId_permission: { organizationId, userId: req.user.id, permission } },
-      });
-      if (grant) return next();
-    }
-    return res.status(403).json({ success: false, message: `Bu işlem için "${permission}" yetkisi gerekiyor.` });
-  } catch {
-    res.status(500).json({ success: false, message: "Sunucu hatası" });
-  }
-};
-
 module.exports = {
   protect, getOptionalUser, adminOnly, strictAdminOnly, superAdminOnly,
-  requireAnyRole, requireBroadcastPermission, getClientIp,
+  requireAnyRole, getClientIp,
 };

@@ -8,6 +8,7 @@ const site = require("../lib/site");
 const mailer = require("../lib/mailer");
 const logger = require("../lib/logger");
 const { BRAND_NAME } = require("../lib/brand");
+const r7 = require("../lib/r7Client");
 
 const router = express.Router();
 const limiter = (windowMs, max, message, extra = {}) => rateLimit({
@@ -60,17 +61,21 @@ router.get("/gallery", readLimiter, handle(async (req, res) => {
 }));
 
 // ── Maç takvimi ──────────────────────────────────────────────────────────
+// Maçlar R7 Broadcast Engine'den (Partner API): yalnız sitede gösterilen ve R7'ye bağlanmış turnuvalar.
 async function calendarMatches({ from, matchId } = {}) {
   const { ids } = await shownTournamentIds();
   if (!ids.length) return [];
-  const where = { tournamentId: { in: ids }, scheduledAt: { not: null }, ...(matchId ? { id: matchId } : {}), ...(from ? { OR: [{ scheduledAt: { gte: from } }, { status: { in: LIVE_STATUSES } }] } : {}) };
-  const rows = await prisma.broadcastMatch.findMany({ where, select: { id: true, matchNo: true, mapName: true, status: true, scheduledAt: true, dayLabel: true, stageName: true, tournamentId: true }, orderBy: { scheduledAt: "asc" }, take: 120 });
-  const tours = await prisma.tournament.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.tournamentId))] } }, select: { id: true, name: true, status: true } });
-  const t = Object.fromEntries(tours.map((x) => [x.id, x]));
-  return rows.filter((r) => t[r.tournamentId] && t[r.tournamentId].status !== "CANCELLED").map((r) => ({
-    id: r.id, matchNo: r.matchNo, mapName: r.mapName, status: r.status, scheduledAt: r.scheduledAt, dayLabel: r.dayLabel, stageName: r.stageName,
-    live: LIVE_STATUSES.includes(r.status), tournament: { id: r.tournamentId, name: t[r.tournamentId].name },
-  }));
+  const tours = await prisma.tournament.findMany({ where: { id: { in: ids }, status: { not: "CANCELLED" }, r7TournamentId: { not: null } }, select: { id: true, name: true, r7TournamentId: true } });
+  const out = [];
+  for (const t of tours) {
+    for (const m of await r7.matches(t.r7TournamentId)) {
+      if (!m.scheduledAt || (matchId && m.id !== matchId)) continue;
+      const live = LIVE_STATUSES.includes(m.status);
+      if (from && !live && new Date(m.scheduledAt) < from) continue;
+      out.push({ id: m.id, matchNo: m.matchNo, mapName: m.mapName, status: m.status, scheduledAt: m.scheduledAt, dayLabel: m.dayLabel, stageName: m.stageName, live, tournament: { id: t.id, name: t.name } });
+    }
+  }
+  return out.sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 120);
 }
 router.get("/calendar", readLimiter, handle(async (req, res) => {
   res.set("Cache-Control", "public, max-age=30");
@@ -99,45 +104,45 @@ router.get("/calendar/:matchId.ics", readLimiter, handle(async (req, res) => {
 }));
 
 // ── Canlı turnuva ────────────────────────────────────────────────────────
-// Yalnız sitede gösterilen turnuvalar. Sıralama yayın motorunun puan hesabından; maç özetleri
+// Yalnız sitede gösterilen turnuvalar. Sıralama R7 yayın motorunun puan hesabından; maç özetleri
 // yalnız takım düzeyinde (kazanan, en çok eleme yapan takım).
 router.get("/tournaments/:id/live", readLimiter, handle(async (req, res) => {
   const { content, ids } = await shownTournamentIds();
   const id = site.str(req.params.id, 64);
-  const tour = ids.length ? await prisma.tournament.findFirst({ where: { id: { in: ids }, OR: [{ id }, { slug: id }] }, select: { id: true, name: true, status: true, streamUrl: true } }) : null;
+  const tour = ids.length ? await prisma.tournament.findFirst({ where: { id: { in: ids }, OR: [{ id }, { slug: id }] }, select: { id: true, name: true, status: true, streamUrl: true, r7TournamentId: true } }) : null;
   if (!tour) return res.status(404).json({ success: false, message: "Turnuva bulunamadı" });
-  const scoreEngine = require("../lib/broadcastScoreEngine");
-  const [overall, matches] = await Promise.all([
-    scoreEngine.calculateOverallRanking(tour.id).catch(() => []),
-    prisma.broadcastMatch.findMany({ where: { tournamentId: tour.id }, select: { id: true, matchNo: true, mapName: true, status: true, scheduledAt: true, dayLabel: true }, orderBy: { matchNo: "asc" }, take: 80 }),
-  ]);
-  const rows = Array.isArray(overall) ? overall : overall?.ranking || [];
-  const ranking = rows.map((t, i) => ({ rank: i + 1, teamId: t.teamId, name: t.teamName, tag: t.tag || null, logo: t.logo || null, points: t.totalPoints || 0, kills: t.kills || 0, wins: t.wins || 0, played: t.matchesPlayed ?? null }));
+  // Veri R7 Broadcast Engine'den (Partner API). Bağlı değilse boş tablo döner.
+  const rid = tour.r7TournamentId;
+  const [ranking, allMatches] = rid ? await Promise.all([r7.ranking(rid), r7.matches(rid)]) : [[], []];
+  const matches = allMatches.slice(0, 80);
 
   const liveMatch = matches.find((m) => LIVE_STATUSES.includes(m.status)) || null;
   let live = null;
-  if (liveMatch) {
-    const teams = await prisma.broadcastMatchTeam.findMany({ where: { broadcastMatchId: liveMatch.id }, orderBy: [{ totalPoints: "desc" }, { kills: "desc" }], select: { teamNameSnapshot: true, tagSnapshot: true, logoUrlSnapshot: true, kills: true, totalPoints: true, isEliminated: true, players: { select: { aliveStatus: true } } } });
+  const full = liveMatch ? await r7.match(liveMatch.id) : null;
+  if (liveMatch && full) {
+    const teams = [...(full.teams || [])].sort((a, b) => (b.totalPoints || 0) - (a.totalPoints || 0) || (b.kills || 0) - (a.kills || 0));
     live = {
       matchNo: liveMatch.matchNo, mapName: liveMatch.mapName, paused: liveMatch.status === "PAUSED",
       teams: teams.map((t, i) => {
-        const alive = t.players.filter((p) => p.aliveStatus !== "ELIMINATED").length;
-        return { rank: i + 1, name: t.teamNameSnapshot, tag: t.tagSnapshot, logo: t.logoUrlSnapshot, kills: t.kills, points: t.totalPoints, alive, eliminated: !!t.isEliminated || (t.players.length > 0 && alive === 0) };
+        const players = (full.players || []).filter((p) => p.teamId === t.id);
+        const alive = players.filter((p) => p.aliveStatus !== "ELIMINATED").length;
+        return { rank: i + 1, name: t.teamName, tag: t.tag, logo: t.logo, kills: t.kills, points: t.totalPoints, alive, eliminated: !!t.isEliminated || (players.length > 0 && alive === 0) };
       }),
     };
     live.aliveTeams = live.teams.filter((t) => !t.eliminated).length;
   }
 
-  const done = matches.filter((m) => DONE_STATUSES.includes(m.status));
-  const doneTeams = done.length ? await prisma.broadcastMatchTeam.findMany({ where: { broadcastMatchId: { in: done.map((m) => m.id) } }, select: { broadcastMatchId: true, teamNameSnapshot: true, logoUrlSnapshot: true, placement: true, kills: true, totalPoints: true } }) : [];
-  const summaries = done.map((m) => {
-    const ts = doneTeams.filter((t) => t.broadcastMatchId === m.id);
+  // Maç özetleri: son 12 biten maçın tam görünümü (önbellekli) — kazanan ve en çok eleme yapan takım
+  const done = matches.filter((m) => DONE_STATUSES.includes(m.status)).slice(-12);
+  const details = await Promise.all(done.map((m) => r7.match(m.id)));
+  const summaries = done.map((m, i) => {
+    const ts = details[i]?.teams || [];
     const winner = ts.find((t) => t.placement === 1) || [...ts].sort((a, b) => (b.totalPoints || 0) - (a.totalPoints || 0))[0] || null;
     const topKills = [...ts].sort((a, b) => (b.kills || 0) - (a.kills || 0))[0] || null;
     return {
       matchNo: m.matchNo, mapName: m.mapName, dayLabel: m.dayLabel, final: m.status === "FINALIZED",
-      winner: winner ? { name: winner.teamNameSnapshot, logo: winner.logoUrlSnapshot, kills: winner.kills, points: winner.totalPoints } : null,
-      topKills: topKills && topKills.kills > 0 ? { name: topKills.teamNameSnapshot, logo: topKills.logoUrlSnapshot, kills: topKills.kills } : null,
+      winner: winner ? { name: winner.teamName, logo: winner.logo, kills: winner.kills, points: winner.totalPoints } : null,
+      topKills: topKills && topKills.kills > 0 ? { name: topKills.teamName, logo: topKills.logo, kills: topKills.kills } : null,
     };
   }).reverse();
 

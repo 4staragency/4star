@@ -1,5 +1,6 @@
-// 4WOS — şirket yönetimi: ekip hesapları, turnuvalar, takımlar, oyunlar, denetim kaydı, görsel yükleme.
-// Yayın motorunun kendisi /api/broadcast altında (routes/broadcast.js).
+// 4STAR — şirket yönetimi: ekip hesapları, turnuvalar, takımlar, oyunlar, denetim kaydı, görsel yükleme.
+// 2026-12-28 — yayın motoru 4STAR'da yok; turnuva R7 Broadcast Engine'deki yayın turnuvasına
+// r7TournamentId ile bağlanır (Partner API, lib/r7Client.js).
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
@@ -116,7 +117,7 @@ router.post("/games", superAdminOnly, handle(async (req, res) => {
 const T_SELECT = {
   id: true, name: true, slug: true, banner: true, description: true, status: true, startDate: true, endDate: true,
   maxSlots: true, isTeamBased: true, maxTeamSize: true, gameId: true, game: { select: { name: true } }, createdAt: true,
-  _count: { select: { broadcastMatches: true } },
+  prizePool: true, streamUrl: true, r7TournamentId: true,
 };
 const T_STATUSES = ["UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"];
 
@@ -128,6 +129,18 @@ function tournamentData(body, partial) {
     d.name = name;
   }
   if (body.description !== undefined) d.description = str(body.description, 2000) || null;
+  if (body.prizePool !== undefined) d.prizePool = str(body.prizePool, 80) || null;
+  if (body.streamUrl !== undefined) {
+    const u = str(body.streamUrl, 300);
+    if (u && !/^https:\/\/[^\s"'<>]+$/.test(u)) throw Object.assign(new Error("Yayın adresi https:// ile başlamalı"), { status: 400 });
+    d.streamUrl = u || null;
+  }
+  // R7'deki yayın turnuvasının kimliği (R7 panelinden ya da 4STAR panelindeki listeden seçilir)
+  if (body.r7TournamentId !== undefined) {
+    const v = str(body.r7TournamentId, 64);
+    if (v && !/^[A-Za-z0-9-]{8,64}$/.test(v)) throw Object.assign(new Error("Geçersiz R7 turnuva kimliği"), { status: 400 });
+    d.r7TournamentId = v || null;
+  }
   if (body.startDate !== undefined || !partial) {
     const dt = new Date(body.startDate);
     if (Number.isNaN(dt.getTime())) throw Object.assign(new Error("Geçerli bir başlangıç tarihi girin"), { status: 400 });
@@ -161,9 +174,7 @@ function tournamentData(body, partial) {
 }
 
 router.get("/tournaments", handle(async (req, res) => {
-  // Prova turnuvaları (yayın motoru "Prova modu") listede gösterilmez; panelden yönetilir.
-  const rehearsalIds = (await prisma.broadcastRehearsal.findMany({ select: { tournamentId: true } })).map((r) => r.tournamentId);
-  const tournaments = await prisma.tournament.findMany({ where: { id: { notIn: rehearsalIds } }, select: T_SELECT, orderBy: { startDate: "desc" } });
+  const tournaments = await prisma.tournament.findMany({ select: T_SELECT, orderBy: { startDate: "desc" } });
   res.json({ success: true, tournaments });
 }));
 
@@ -177,8 +188,10 @@ router.post("/tournaments", requireAnyRole(TOURNAMENT_MANAGE_ROLES), handle(asyn
   let data;
   try { data = tournamentData(req.body || {}, false); } catch (e) { return fail(res, e.status || 400, e.message); }
   const gameId = str(req.body?.gameId, 64);
-  const game = gameId ? await prisma.game.findUnique({ where: { id: gameId } }) : await prisma.game.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
-  if (!game) return fail(res, 400, "Önce bir oyun tanımlanmalı");
+  let game = gameId ? await prisma.game.findUnique({ where: { id: gameId } }) : await prisma.game.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+  // Boş kurulumda oyun kaydı yoksa 4STAR'ın tek oyunu açılır (site paneli oyun seçtirmez)
+  if (!game && !gameId) game = await prisma.game.upsert({ where: { slug: "pubg-mobile" }, update: {}, create: { name: "PUBG Mobile", slug: "pubg-mobile" } });
+  if (!game) return fail(res, 400, "Oyun bulunamadı");
   const t = await prisma.tournament.create({
     data: {
       ...data, gameId: game.id, slug: await uniqueSlug("tournament", data.name), organizationId: await getCompanyOrgId(),
@@ -201,7 +214,7 @@ router.patch("/tournaments/:id", requireAnyRole(TOURNAMENT_MANAGE_ROLES), handle
   res.json({ success: true, tournament: t });
 }));
 
-// Silme yerine iptal: yayın geçmişi (maçlar, olaylar, denetim kaydı) korunur.
+// Silme yerine iptal: denetim kaydı ve site geçmişi korunur.
 router.post("/tournaments/:id/cancel", requireAnyRole(TOURNAMENT_MANAGE_ROLES), handle(async (req, res) => {
   const reason = str(req.body?.reason, 300);
   const t = await prisma.tournament.update({ where: { id: req.params.id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason || null }, select: T_SELECT });

@@ -9,6 +9,7 @@ const { makeUpload } = require("../lib/imageUpload");
 const { checkMimeType, safeDelete, scanForMalware } = require("../lib/fileUtils");
 const logger = require("../lib/logger");
 const { requireMember } = require("../lib/siteMember");
+const r7 = require("../lib/r7Client");
 
 const router = express.Router();
 
@@ -45,13 +46,12 @@ async function siteTournaments(content) {
   return list.sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || new Date(b.startDate) - new Date(a.startDate));
 }
 
+// Sıralama ve maçlar R7 Broadcast Engine'den (Partner API). Turnuva R7'ye bağlı değilse ya da
+// bağlantı yoksa boş döner; sayfa yine açılır.
+const r7IdOf = async (tournamentId) => (await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { r7TournamentId: true } }))?.r7TournamentId || null;
 async function rankingOf(tournamentId) {
-  try {
-    const { calculateOverallRanking } = require("../lib/broadcastScoreEngine");
-    const r = await calculateOverallRanking(tournamentId);
-    const rows = Array.isArray(r) ? r : r?.ranking || [];
-    return rows.map((t, i) => ({ rank: i + 1, teamId: t.teamId, name: t.teamName, tag: t.tag || null, logo: t.logo || null, points: t.totalPoints || 0, kills: t.kills || 0, wins: t.wins || 0 }));
-  } catch (e) { logger.warn(`site sıralaması okunamadı: ${e.message}`); return []; }
+  const rid = await r7IdOf(tournamentId);
+  return rid ? r7.ranking(rid) : [];
 }
 
 const teamInclude = { players: { orderBy: [{ isSubstitute: "asc" }, { sortOrder: "asc" }] } };
@@ -91,17 +91,14 @@ router.get("/teams", handle(async (req, res) => {
 router.get("/teams/:slug", handle(async (req, res) => {
   const t = await prisma.siteTeam.findFirst({ where: { slug: site.str(req.params.slug, 80), status: "APPROVED" }, include: teamInclude });
   if (!t) return res.status(404).json({ success: false, message: "Takım bulunamadı" });
-  // Katıldığı turnuvalar: yayın motoruna aktarıldıysa o kayıtların sıralaması
-  let results = [];
+  // Katıldığı turnuvalar: R7 yayın motoruna aktarıldıysa, sitede gösterilen turnuvaların sıralamasında aranır
+  const results = [];
   if (t.guestTeamId) {
     const content = await site.getContent();
-    const shown = new Set(content.tournamentIds || []);
-    const rows = await prisma.broadcastMatchTeam.findMany({ where: { teamId: t.guestTeamId }, select: { broadcastMatch: { select: { tournamentId: true } } } }).catch(() => []);
-    const tids = [...new Set(rows.map((r) => r.broadcastMatch?.tournamentId).filter((id) => id && shown.has(id)))].slice(0, 10);
-    for (const tid of tids) {
-      const tour = await prisma.tournament.findUnique({ where: { id: tid }, select: { id: true, name: true, status: true, startDate: true } });
-      const rk = (await rankingOf(tid)).find((r) => r.teamId === t.guestTeamId);
-      if (tour) results.push({ tournament: tour, rank: rk?.rank || null, points: rk?.points ?? null, kills: rk?.kills ?? null });
+    const tours = (content.tournamentIds || []).length ? await prisma.tournament.findMany({ where: { id: { in: content.tournamentIds }, r7TournamentId: { not: null } }, select: { id: true, name: true, status: true, startDate: true, r7TournamentId: true }, orderBy: { startDate: "desc" }, take: 10 }) : [];
+    for (const tour of tours) {
+      const rk = (await r7.ranking(tour.r7TournamentId)).find((r) => r.teamId === t.guestTeamId);
+      if (rk) results.push({ tournament: { id: tour.id, name: tour.name, status: tour.status, startDate: tour.startDate }, rank: rk.rank, points: rk.points, kills: rk.kills });
     }
   }
   res.json({ success: true, team: site.publicTeam(t), results });
@@ -141,8 +138,9 @@ router.get("/tournaments/:id", handle(async (req, res) => {
   const id = site.str(req.params.id, 64);
   const tour = (content.tournamentIds || []).includes(id) ? await prisma.tournament.findFirst({ where: { OR: [{ id }, { slug: id }] }, select: TOURNAMENT_SELECT }) : null;
   if (!tour) return res.status(404).json({ success: false, message: "Turnuva bulunamadı" });
-  const matches = await prisma.broadcastMatch.findMany({ where: { tournamentId: tour.id }, select: { matchNo: true, mapName: true, status: true, scheduledAt: true, dayLabel: true }, orderBy: { matchNo: "asc" }, take: 60 }).catch(() => []);
-  res.json({ success: true, tournament: tour, ranking: await rankingOf(tour.id), matches });
+  const rid = await r7IdOf(tour.id);
+  const matches = rid ? (await r7.matches(rid)).slice(0, 60).map((m) => ({ matchNo: m.matchNo, mapName: m.mapName, status: m.status, scheduledAt: m.scheduledAt, dayLabel: m.dayLabel })) : [];
+  res.json({ success: true, tournament: tour, ranking: rid ? await r7.ranking(rid) : [], matches });
 }));
 
 router.get("/form-options", handle(async (req, res) => {

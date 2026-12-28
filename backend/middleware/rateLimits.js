@@ -1,4 +1,4 @@
-// 4WOS — istek sınırları (yalnız yayın motorunun ve girişin kullandıkları).
+// 4STAR — giriş istek sınırları.
 const rateLimit = require("express-rate-limit");
 const { ipKeyGenerator } = require("express-rate-limit"); // IPv6 /64 bloğunu tek anahtar sayar
 
@@ -32,10 +32,4 @@ module.exports = {
   /** Şifre değiştirme: 5/15dk */
   passwordChangeLimiter: base(15 * 60 * 1000, 5, "Çok fazla şifre değiştirme denemesi. 15 dakika sonra tekrar deneyin."),
 
-  /** Herkese açık / token ile okunan uçlar (sonuç, gömme, tahmin, oy, davet, kısayol): 120/dk */
-  broadcastOverlayReadLimiter: base(60 * 1000, 120, "Overlay isteği çok sık. 1 dakika bekleyin."),
-  /** OBS ekranlarının yayın verisi okumaları: 600/dk (bir yayın bilgisayarında 8-10 ekran aynı IP'den okur) */
-  broadcastOverlayDataLimiter: base(60 * 1000, 600, "Yayın ekranı isteği çok sık. 1 dakika bekleyin."),
-  /** Veri toplayıcı (collector token) yazma ucu: 300/dk */
-  broadcastCollectorIngestLimiter: base(60 * 1000, 300, "Collector isteği çok sık. 1 dakika bekleyin."),
 };

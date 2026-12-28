@@ -3,7 +3,7 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const site = require("../lib/site");
-const roster = require("../lib/broadcastRoster");
+const r7 = require("../lib/r7Client");
 const { protect, requireAnyRole } = require("../middleware/auth");
 const { writeLog } = require("../middleware/adminLog");
 const { TOURNAMENT_MANAGE_ROLES } = require("../lib/permissions");
@@ -16,6 +16,7 @@ const handle = (fn) => async (req, res) => {
   try { await fn(req, res); } catch (e) {
     if (e instanceof site.SiteError) return res.status(e.status).json({ success: false, message: e.message, ...(e.extra || {}) });
     if (e?.status && e?.message && e.status < 500) return res.status(e.status).json({ success: false, message: e.message });
+    if (e instanceof r7.R7Error) return res.status(e.status).json({ success: false, message: e.message, code: e.code });
     if (e?.code === "P2025") return res.status(404).json({ success: false, message: "Kayıt bulunamadı" });
     logger.error(e);
     res.status(500).json({ success: false, message: "Sunucu hatası" });
@@ -93,14 +94,27 @@ router.patch("/members/:id", handle(async (req, res) => {
   res.json({ success: true, member: m });
 }));
 
-// Yayın motoruna aktarma hedefleri: turnuvalar ve maçları
+// ── R7 Broadcast Engine bağlantısı (Partner API, lib/r7Client.js) ─────────
+// 4STAR ve R7 ayrı sistemlerdir; yayın motoru R7'nin, 4STAR yalnız kendi alanını API ile kullanır.
+router.get("/r7/status", handle(async (req, res) => {
+  res.json({ success: true, r7: await r7.status() });
+}));
+// R7'deki yayın turnuvaları (4STAR turnuvasına bağlamak için)
+router.get("/r7/tournaments", handle(async (req, res) => {
+  const list = await r7.tournaments();
+  res.json({ success: true, connected: r7.isConfigured(), tournaments: list.map((t) => ({ id: t.id, name: t.name, matchCount: t._count?.broadcastMatches ?? null, createdAt: t.createdAt })) });
+}));
+
+// Yayın motoruna aktarma hedefleri: R7'deki yayın turnuvaları ve maçları
 router.get("/broadcast-targets", handle(async (req, res) => {
-  const tournaments = await prisma.tournament.findMany({
-    where: { status: { not: "CANCELLED" } },
-    select: { id: true, name: true, status: true, startDate: true, broadcastMatches: { select: { id: true, matchNo: true, status: true, mapName: true, _count: { select: { teams: true } } }, orderBy: { matchNo: "asc" } } },
-    orderBy: { startDate: "desc" }, take: 50,
-  });
-  res.json({ success: true, tournaments: tournaments.map((t) => ({ id: t.id, name: t.name, status: t.status, matches: t.broadcastMatches.map((m) => ({ id: m.id, matchNo: m.matchNo, status: m.status, mapName: m.mapName, teamCount: m._count.teams })) })) });
+  if (!r7.isConfigured()) return res.json({ success: true, connected: false, tournaments: [] });
+  const list = (await r7.tournaments()).slice(0, 20);
+  const tournaments = [];
+  for (const t of list) {
+    const matches = await r7.matches(t.id);
+    tournaments.push({ id: t.id, name: t.name, status: null, matches: matches.map((m) => ({ id: m.id, matchNo: m.matchNo, status: m.status, mapName: m.mapName, teamCount: Array.isArray(m.teams) ? m.teams.length : null })) });
+  }
+  res.json({ success: true, connected: true, tournaments });
 }));
 
 // Onaylı takımı seçilen maça misafir takım olarak ekler (ad, kısaltma, logo, oyuncu adları).
@@ -110,23 +124,27 @@ router.post("/teams/:id/transfer", handle(async (req, res) => {
   if (!t) return res.status(404).json({ success: false, message: "Takım bulunamadı" });
   if (t.status !== "APPROVED") return res.status(400).json({ success: false, message: "Önce takımı onaylayın" });
   const matchId = site.str(req.body?.matchId, 64);
-  const match = matchId ? await prisma.broadcastMatch.findUnique({ where: { id: matchId }, select: { id: true, tournamentId: true, matchNo: true } }) : null;
-  if (!match) return res.status(400).json({ success: false, message: "Maç seçin" });
-  let guestTeamId;
-  if (t.guestTeamId) {
-    const g = await prisma.broadcastGuestTeam.findFirst({ where: { id: t.guestTeamId, tournamentId: match.tournamentId }, select: { id: true } });
-    guestTeamId = g?.id;
+  if (!matchId) return res.status(400).json({ success: false, message: "Maç seçin" });
+  if (!r7.isConfigured()) return res.status(503).json({ success: false, message: "R7 yayın motoru bağlantısı ayarlanmadı" });
+  // Logo R7'ye https adresiyle gider (R7 başka sitenin /uploads yolunu okuyamaz)
+  const siteUrl = String(process.env.SITE_URL || "").replace(/\/+$/, "");
+  const logoUrl = t.logoUrl && /^https:\/\//.test(t.logoUrl) ? t.logoUrl : (t.logoUrl && /^https:\/\//.test(siteUrl) ? siteUrl + t.logoUrl : null);
+  const base = { slotNo: req.body?.slotNo, players: t.players.filter((p) => !p.isSubstitute).map((p) => p.nickname) };
+  let r;
+  try {
+    // Aynı turnuvaya daha önce aktarıldıysa aynı misafir kaydı (genel sıralama maçlar arasında eşleşsin)
+    r = t.guestTeamId ? await r7.addGuestTeam(matchId, { ...base, guestTeamId: t.guestTeamId }) : null;
+  } catch (e) {
+    // Yalnız "bu turnuvada böyle bir takım yok" (404: önceki aktarım başka turnuvaya) ise yeni kayıt açılır.
+    // "Maça zaten eklenmiş" (400) gibi hatalar kullanıcıya iletilir — aynı takım iki kez eklenmez.
+    if (e.status !== 404) throw e;
+    r = null;
   }
-  const body = {
-    slotNo: req.body?.slotNo,
-    ...(guestTeamId ? { guestTeamId } : { name: t.name, tag: t.tag, logoUrl: t.logoUrl }),
-    players: t.players.filter((p) => !p.isSubstitute).map((p) => p.nickname),
-  };
-  const r = await roster.addGuestTeam(match.id, body, req.user.id);
-  await prisma.siteTeam.update({ where: { id: t.id }, data: { guestTeamId: r.guestTeam.id } });
-  try { require("../lib/broadcastRealtime").emitRosterChanged(req.app.get("io"), match.tournamentId, { matchId: match.id }); } catch { /* yayın ekranı bir sonraki okumada görür */ }
-  await log(req, "SITE_TEAM_TRANSFER", "SiteTeam", t.id, `Yayın motoruna aktarıldı: ${t.name} → maç ${match.matchNo} (#${r.matchTeam.slotNo || "-"})`);
-  res.json({ success: true, slotNo: r.matchTeam.slotNo, players: r.players });
+  if (!r) r = await r7.addGuestTeam(matchId, { ...base, name: t.name, tag: t.tag, logoUrl });
+  if (r.guestTeam?.id) await prisma.siteTeam.update({ where: { id: t.id }, data: { guestTeamId: r.guestTeam.id } });
+  const slotNo = r.matchTeam?.slotNo || null;
+  await log(req, "SITE_TEAM_TRANSFER", "SiteTeam", t.id, `R7 yayın motoruna aktarıldı: ${t.name} → maç ${matchId.slice(0, 8)} (#${slotNo || "-"})`);
+  res.json({ success: true, slotNo, players: r.players || [] });
 }));
 
 // ── Sponsorlar ───────────────────────────────────────────────────────────

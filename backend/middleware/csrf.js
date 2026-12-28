@@ -1,12 +1,9 @@
 // 4WOS — CSRF koruması (özel başlık + Origin/Referer doğrulaması).
-// Tarayıcı dışı istemciler (veri toplayıcı, Stream Deck kısayolu) çerez kullanmaz; yetkileri
-// yoldaki/başlıktaki anahtardadır → yol bazlı muaf.
+// Çerez kullanmayan girişsiz form uçları yol bazlı muaftır.
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
 const isProd = process.env.NODE_ENV === "production";
 
 const CSRF_EXEMPT_PATTERNS = [
-  /^\/api\/broadcast\/matches\/[^/]+\/collector\/(events|heartbeat)$/,
-  /^\/api\/broadcast\/hotkey\/[^/]+\/[^/]+\/[a-z]+(\/[a-z0-9-]+)?$/,
   // 2026-12-27 — sponsor/turnuva başvuru formu girişsizdir, çerez kullanmaz. Takım kaydı, görsel yükleme
   // ve üyelik uçları üye çerezi kullandığı için muaf değil (Origin kontrolü: SITE_URL).
   /^\/api\/site\/applications$/,

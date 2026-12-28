@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, LogOut, Menu, X, ExternalLink, RefreshCw } from 'lucide-react'
+import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, Medal, LogOut, Menu, X, ExternalLink, RefreshCw } from 'lucide-react'
 import api, { fetchCurrentUser, logout, ROLE_LABELS, MANAGER_ROLES } from '../lib/api'
 import { Empty } from '../components/ui'
 import { TABS, TeamsTab, ApplicationsTab, MembersTab, SponsorsTab, NewsTab, GalleryTab, NewsletterTab, ContentTab } from '../components/SiteAdmin'
 import { OverviewTab, LogsTab, GlobalSearch } from '../components/SitePro'
 import { ServerTab } from '../components/ServerStatus'
+import { TournamentsTab } from '../components/Tournaments'
 
-const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, content: Settings, logs: ScrollText, server: Server }
+const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, content: Settings, logs: ScrollText, server: Server, tournaments: Medal }
 const GROUPS = [
   { label: null, keys: ['overview'] },
   { label: 'Başvurular', keys: ['teams', 'sponsorApps', 'tournamentApps'] },
   { label: 'Topluluk', keys: ['members', 'sponsors', 'newsletter'] },
-  { label: 'İçerik', keys: ['news', 'gallery', 'content'] },
+  { label: 'İçerik', keys: ['tournaments', 'news', 'gallery', 'content'] },
   { label: 'Sistem', keys: ['server', 'logs'] },
 ]
 const SUBTITLES = {
   overview: 'Bekleyen işler, sayılar ve son hareketler tek ekranda.',
-  teams: 'Takım başvurularını onaylayın, düzenleyin ya da yayın motoruna aktarın. İletişim bilgileri sitede hiçbir zaman görünmez.',
+  tournaments: 'Turnuva bilgileri sitede; sıralama, maçlar ve canlı tablo R7 Broadcast Engine’den (API) gelir.',
+  teams: 'Takım başvurularını onaylayın, düzenleyin ya da R7 yayın motoruna aktarın. İletişim bilgileri sitede hiçbir zaman görünmez.',
   sponsorApps: 'Sponsorluk teklif isteklerini takip edin, not düşün, durumunu güncelleyin.',
   tournamentApps: 'Turnuva düzenletme isteklerini takip edin.',
   members: 'Site üye hesapları. Bir satıra tıklayınca ayrıntılar açılır.',
@@ -31,7 +33,7 @@ const SUBTITLES = {
   server: 'İşlemci, bellek, disk, programlar, HTTPS ve güvenlik duvarı. 10 saniyede bir yenilenir.',
 }
 
-// 4STAR site paneli — yayın panelinden ayrı uygulama
+// 4STAR site paneli. Yayın motoru 4STAR'da yok: R7 Broadcast Engine'i Partner API ile kullanır.
 export default function SitePanel() {
   const router = useRouter()
   const [user, setUser] = useState(null)
@@ -145,6 +147,7 @@ export default function SitePanel() {
                 {tab === 'tournamentApps' && <ApplicationsTab type="TOURNAMENT" onChange={loadSummary} />}
                 {tab === 'members' && <MembersTab initialQ={q} />}
                 {tab === 'sponsors' && <SponsorsTab />}
+                {tab === 'tournaments' && <TournamentsTab />}
                 {tab === 'news' && <NewsTab />}
                 {tab === 'gallery' && <GalleryTab />}
                 {tab === 'newsletter' && <NewsletterTab />}

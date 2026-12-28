@@ -36,3 +36,6 @@ backend/logs/
 Thumbs.db
 *.db-shm
 *.db-wal
+
+# Ikili araclar (indirilir, depoya konmaz)
+*.exe

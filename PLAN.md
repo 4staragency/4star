@@ -1,26 +1,22 @@
-# 4WOS Yayın Motoru — aktarma planı
+# 4STAR — durum
 
-Kaynak: R7 GAMES yayın motoru (`Desktop\R7 GAMES 4\fullproject`). R7 dosyalarına DOKUNULMAZ; her şey bu klasöre kopyalanıp burada değiştirilir.
+## 2026-12-28: R7'den ayrılma (kullanıcı kararı)
 
-## Kararlar (2026-12-25)
-- **Bağımsız uygulama:** yalnız yayın motoru. Kendi girişi, kendi turnuva/takım kaydı, panel + OBS ekranları + yapay zekâ gözlemci. R7 sitesi, mobil uygulama, ödeme/paket, üyelik, hub, destek, Discord botu, çeviri YOK.
-- **Tek şirket:** veritabanında tek organizasyon ("4WOS"); bütün turnuvalar ona bağlı. Paket kapısı yok, bütün özellikler açık.
-- **Marka:** 4WOS adı/logosu/renkleri gelecek. R7 adı, logosu ve kırmızı tema kaldırılır; renkler tek yerden (`--brand*` CSS değişkenleri) verilir.
-- **PCOB (PUBG Mobile resmî veri):** belge henüz yok. Yalnız bağlantı noktası hazırlanır (adaptör arayüzü + ayar alanları). Belge gelmeden uç adresi / alan adı UYDURULMAZ.
-- **Klasör:** `Desktop\4WOS`.
+4STAR ile R7 GAMES tamamen bağımsızdır. Kod, veri, marka ya da başka hiçbir şey birleştirilmez. Tek bağlantı R7 Broadcast Engine Partner API'dir:
 
-## Fazlar
-1. **Sunucu (backend):** yayın motoru dosyaları kopyalandı; R7'ye bağlı uçlar sade karşılıklarla değiştirilir (giriş, yetki, organizasyon, bildirim, paket). Ayrı Prisma şeması (yalnız gerekli tablolar), ayrı `server.js`, ilk yönetici hesabı betiği, turnuva/takım/kullanıcı yönetim uçları. Yayın motoru testleri taşınıp çalıştırılır.
-2. **Panel ve ekranlar (frontend):** yalnız yayın sayfaları (panel, OBS ekranları, gözlemci, kumanda, herkese açık sonuç, gömme). Yeni giriş sayfası, yeni panel çerçevesi (R7 admin menüsü yerine), turnuva/takım/kullanıcı ekranları.
-3. **Marka:** 4WOS logosu, renkleri, yazı tipi; ekranlardaki R7 yazıları.
-4. **PCOB:** resmî belge gelince adaptör yazılır (`backend/lib/pubgAdapters/officialPcobAdapter.js`), uçtan uca denenir.
-5. **Kurulum:** başlatma betikleri, canlı sunucuya kurulum notları, dayanıklılık provası.
+- 4STAR yalnız kendi alanını kullanır ve veri kaynağı yalnız PCOB'dur.
+- Yapay zekâ gözlemcisi yalnız R7'de bulunur.
 
-## Durum (2026-12-26)
-- **Faz 1 bitti:** sunucu :5100. Taşınan 40 yayın motoru test paketi + 4WOS giriş/yönetim testleri geçiyor.
-- **Faz 2 bitti (ilk sürüm):** panel :3100. Giriş (`/giris`), genel bakış, turnuvalar, takımlar, ekip hesapları, işlem kayıtları, hesabım, yayın masası (`/panel/yayin/:id`), gözlemci (`/panel/gozlemci/:id`), OBS ekranları (`/broadcast/...`), canlı sonuç, gömme, kumanda. R7 aktivasyon kilidi, paket bağlantıları, masaüstü uygulaması indirme kartı çıkarıldı.
-- **Marka (2026-12-26, yeni kimlik):** yıldız + "4" logosu. `frontend/public/brand/logo*.png` 3D hâli, `logo-flat*.png` düz hâli (beyaz zemin saydam yapıldı). Eski akrep logosu ve çatlak desenleri `public/brand/eski-akrep/` içinde, kullanılmıyor. Renkler logo paletinden: ana altın `#D4A22E` (koyu `#8A6414`, açık `#F2CD55`), ikinci renk lacivert `#1745B8` (koyu `#00287A`), zemin siyah. Panelde düğmeler altın zemin + koyu yazı (`--brand-ink`); yayın ekranlarında beyaz yazılı şeritler lacivert (`--wos-brand`), başlık vurguları altın (`--wos-gold`). Zemin deseni `pattern-stage.svg` / `pattern-panel.svg` (logodaki parçalı halka + yıldız uçları). Ayar: `frontend/.env.local` (NEXT_PUBLIC_BRAND_*, NEXT_PUBLIC_BRAND_ACCENT*; renkler tırnak içinde: `#` tırnaksız yorum sayılır) ve `backend/.env` (BRAND_COLOR_HEX=D4A22E).
-- **Sırada:** yerel HTTPS köprüsü (gözlemci ekran yakalama başka bilgisayardan açılacaksa), OBS köprü programı, kurulum notları; PCOB belgesi.
+Bu kararla yapılanlar:
 
-## Kopyalanmayanlar (bilerek)
-broadcastBilling (paket satışı/ödeme), broadcastActivationEngine, broadcastMarketplace, takipçilere canlı bildirim (R7 TournamentFollow), odaya slot paylaşımı (R7 odaları), Discord botu, RIVA, çeviri motoru, mobil özellik anahtarları.
+- **Kaldırılanlar:** yayın motorunun kopyası, yani yayın paneli (`frontend/`), yayın uçları, soket, motor kütüphaneleri, `Broadcast*` tabloları ve motor testleri.
+  - Yedek: `.yedek/20261228-bagimsiz/4wos-tam.tar.gz` ve git geçmişi.
+  - Veritabanı yedeği: `backend/prisma/4wos.db.bak-20261228-bagimsiz` (wal/shm dahil).
+- **Turnuvalar:** sıralama, maç, canlı tablo ve takvim R7 Partner API'den okunur (`backend/lib/r7Client.js`). Turnuva kaydına `r7TournamentId` alanı eklendi.
+- **Turnuva yönetimi:** site paneline Turnuvalar bölümü eklendi.
+- **Takım aktarımı:** R7'deki maça misafir takım olarak API ile yapılır.
+- **Uzaktan erişim:** `UZAK_AC.bat` 4STAR'ın kendi cloudflared kopyasını kullanır.
+
+## Açık işler
+- R7 Partner API'nin canlı adresi ve 4STAR anahtarı (R7 sunucusu canlıya alınınca).
+- PCOB resmî belgesi (R7 tarafında). Belge gelene kadar bağlantı "yapılandırılmadı" der.

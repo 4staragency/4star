@@ -1,5 +1,5 @@
 /** @type {import('next').NextConfig} */
-// 4STAR site paneli (yayın panelinden ayrı). Tarayıcı hep bu uygulamanın kendi adresine istek atar;
+// 4STAR site paneli. Tarayıcı hep bu uygulamanın kendi adresine istek atar;
 // /api ve /uploads 4STAR sunucusuna (varsayılan 5100) iletilir — başka port ya da CORS derdi yok.
 const API = process.env.WOS_API_URL || 'http://127.0.0.1:5100'
 
@@ -13,6 +13,9 @@ module.exports = {
       { source: '/api/auth/:path*', destination: `${API}/api/auth/:path*` },
       { source: '/api/site-admin/:path*', destination: `${API}/api/site-admin/:path*` },
       { source: '/api/manage/upload', destination: `${API}/api/manage/upload` },
+      // 2026-12-28 — turnuva kataloğu (yayın motoru kopyası kaldırılınca turnuva ekranı buraya taşındı)
+      { source: '/api/manage/tournaments', destination: `${API}/api/manage/tournaments` },
+      { source: '/api/manage/tournaments/:path*', destination: `${API}/api/manage/tournaments/:path*` },
       { source: '/uploads/:path*', destination: `${API}/uploads/:path*` },
     ]
   },

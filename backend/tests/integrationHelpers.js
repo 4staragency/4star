@@ -40,19 +40,5 @@ function assertAllPassed(results) {
   }
 }
 
-// 4WOS: önceki sürümdeki aktivasyon anahtarı organizasyon sahibine bütün yayın izinlerini otomatik veriyordu.
-// 4WOS'ta anahtar yok; role=USER bir ekip üyesine izinler panelden tek tek verilir. Testler aynı
-// başlangıç durumunu bununla kurar.
-async function grantAllBroadcastPermissions(prisma, organizationId, userId) {
-  const { BROADCAST_PERMISSIONS } = require("../lib/permissions");
-  await prisma.organization.update({ where: { id: organizationId }, data: { broadcastEngineActive: true } });
-  for (const permission of BROADCAST_PERMISSIONS) {
-    await prisma.broadcastPermission.upsert({
-      where: { organizationId_userId_permission: { organizationId, userId, permission } },
-      update: {},
-      create: { organizationId, userId, permission, grantedBy: userId },
-    });
-  }
-}
 
-module.exports = { BASE, FRONTEND_ORIGIN, tokenFor, authHeader, makeUid, makeRecorder, assertAllPassed, grantAllBroadcastPermissions };
+module.exports = { BASE, FRONTEND_ORIGIN, tokenFor, authHeader, makeUid, makeRecorder, assertAllPassed };
