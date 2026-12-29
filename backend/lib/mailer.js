@@ -59,16 +59,19 @@ async function footerInfo() {
 }
 
 // Gmail (iOS/Android) karanlık modu renkleri ters çevirir; koyu zeminler degrade görselle korunur.
-const G = (s) => s; // Gmail yazı rengi sarmalı denendi, Gmail iOS desteklemediği için kapalı
+// Beyaz/gri yazılar Gmail karanlık modunda tersine dönmesin: iki katmanlı karışım (yalnız Gmail'de etkin).
+// Blok olarak sarılır (satır içi sarmal iOS'ta kenar çizgisi bırakıyordu). Altın yazılar sarılmaz.
+const G = (s) => `<span class="gs" style="display:block"><span class="gd" style="display:block">${s}</span></span>`;
+const GI = (s) => `<span class="gs" style="display:inline-block"><span class="gd" style="display:inline-block">${s}</span></span>`;
 const para = (p) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${G(esc(p).replace(/\n/g, "<br>"))}</p>`;
 const hairline = (m = "0") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:${m}"><tr><td height="1" bgcolor="${C.goldDark}" style="height:1px;line-height:1px;font-size:0;background:${C.goldDark};background-image:linear-gradient(90deg,rgba(138,100,20,0),${C.goldLight} 50%,rgba(138,100,20,0))">&nbsp;</td></tr></table>`;
 
 // Doğrulama kodu: her rakam ayrı kutuda (kopyalarken boşluksuz alınsın diye kutular arası boşluk yok, iç kenar boşluğu var)
 function codeBox(code, note) {
-  const cells = String(code).split("").map((d) => `<td class="dg" align="center" valign="middle" width="46" height="60" bgcolor="${C.page}" style="width:46px;height:60px;background:${C.page};border:1px solid ${C.goldDark};border-radius:10px;font-family:${MONO};font-size:30px;line-height:60px;font-weight:700;color:${C.goldLight};mso-line-height-rule:exactly">${G(esc(d))}</td>`).join(`<td class="gap" width="8" style="width:8px;font-size:0;line-height:0">&nbsp;</td>`);
+  const cells = String(code).split("").map((d) => `<td class="dg" align="center" valign="middle" width="46" height="60" bgcolor="${C.page}" style="width:46px;height:60px;background:${C.page};border:1px solid ${C.goldDark};border-radius:10px;font-family:${MONO};font-size:30px;line-height:60px;font-weight:700;color:${C.goldLight};mso-line-height-rule:exactly">${esc(d)}</td>`).join(`<td class="gap" width="8" style="width:8px;font-size:0;line-height:0">&nbsp;</td>`);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 24px">
 <tr><td class="nb" align="center" bgcolor="${C.panel}" style="background:${C.panel};border:1px solid ${C.panelLine};border-radius:16px;padding:26px 14px 22px">
-<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${C.gold};margin:0 0 16px">${G("Doğrulama kodu")}</div>
+<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${C.gold};margin:0 0 16px">Doğrulama kodu</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>${cells}</tr></table>
 ${note ? `<div style="font-family:${FONT};font-size:13px;line-height:20px;color:${C.mute};margin:16px 0 0">${G(esc(note))}</div>` : ""}
 </td></tr></table>`;
@@ -93,7 +96,7 @@ function buttonHtml(button) {
 <!--[if !mso]><!--><a href="${esc(url)}" target="_blank" style="display:inline-block;padding:16px 38px;font-family:${FONT};font-size:15px;line-height:20px;font-weight:700;letter-spacing:1px;color:${C.ink};text-decoration:none;border-radius:12px">${esc(button.label)}</a><!--<![endif]-->
 </td></tr></table></td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px"><tr>
-<td style="font-family:${FONT};font-size:12px;line-height:16px;white-space:nowrap;text-align:center"><a href="${esc(url)}" style="color:${C.mute};text-decoration:none"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="11" height="11" alt="" style="display:inline-block;width:11px;height:11px;border:0;vertical-align:-1px;margin-right:5px">${G(esc(shortUrl(url)))}</a></td>
+<td style="font-family:${FONT};font-size:12px;line-height:16px;white-space:nowrap;text-align:center"><a href="${esc(url)}" style="color:${C.mute};text-decoration:none"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="11" height="11" alt="" style="display:inline-block;width:11px;height:11px;border:0;vertical-align:-1px;margin-right:5px">${GI(esc(shortUrl(url)))}</a></td>
 </tr></table>`;
 }
 
@@ -101,7 +104,7 @@ function noticeBox(text) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px"><tr>
 <td width="3" bgcolor="${C.gold}" style="width:3px;background:${C.gold};border-radius:3px 0 0 3px;font-size:0">&nbsp;</td>
 <td bgcolor="${C.panel}" style="background:${C.panel};border-radius:0 12px 12px 0;padding:16px 18px">
-<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.gold};margin:0 0 6px">${G("Güvenlik")}</div>
+<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.gold};margin:0 0 6px">Güvenlik</div>
 <div style="font-family:${FONT};font-size:13px;line-height:21px;color:${C.text}">${G(esc(text).replace(/\n/g, "<br>"))}</div></td></tr></table>`;
 }
 
@@ -118,7 +121,7 @@ function layout(o, info) {
   // Alt bilgi kartı: destek e-postası ve web sitesi (telefonda alt alta)
   const label = (x) => `<div style="font-size:10px;line-height:14px;letter-spacing:2.5px;text-transform:uppercase;color:${C.gold};font-weight:700;margin:0 0 6px">${x}</div>`;
   const siteHost = site.replace(/^https?:\/\//, "");
-  const cell = (lab, href, val, sub, extra) => `<td class="nb col${extra ? " col2" : ""}" width="50%" valign="top" style="width:50%;padding:18px 20px;${extra ? `border-left:1px solid ${C.cardLine};` : ""}font-family:${FONT};text-align:left">${label(G(lab))}<a href="${esc(href)}" style="display:block;color:${C.white};font-size:15px;line-height:22px;font-weight:700;text-decoration:none;word-break:break-all">${G(esc(val))}</a><div style="color:${C.mute};font-size:12px;line-height:18px;margin-top:4px">${G(sub)}</div></td>`;
+  const cell = (lab, href, val, sub, extra) => `<td class="nb col${extra ? " col2" : ""}" width="50%" valign="top" style="width:50%;padding:18px 20px;${extra ? `border-left:1px solid ${C.cardLine};` : ""}font-family:${FONT};text-align:left">${label(lab)}<a href="${esc(href)}" style="display:block;color:${C.white};font-size:15px;line-height:22px;font-weight:700;text-decoration:none;word-break:break-all">${G(esc(val))}</a><div style="color:${C.mute};font-size:12px;line-height:18px;margin-top:4px">${G(sub)}</div></td>`;
   const contact = `<table class="nb" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:${C.card};border:1px solid ${C.cardLine};border-radius:16px;margin:0 0 22px"><tr>${
     info.contactEmail ? cell("Destek", `mailto:${info.contactEmail}`, info.contactEmail, "Sorularınız için bize yazın") : ""}${
     cell("Web sitesi", site, siteHost, "Turnuvalar, takımlar ve duyurular", !!info.contactEmail)}</tr></table>`;
@@ -139,6 +142,8 @@ function layout(o, info) {
   table,td{border-collapse:separate;mso-table-lspace:0;mso-table-rspace:0}
   img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic}
   a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
+  u + .body .gs{background:#000;mix-blend-mode:screen}
+  u + .body .gd{background:#000;mix-blend-mode:difference}
   u + .body .nb{border-color:transparent!important}
   @media only screen and (max-width:620px){
     .w{width:100%!important}
@@ -165,7 +170,7 @@ function layout(o, info) {
   <tr><td style="padding:0">${hairline()}</td></tr>
   <tr><td class="px" style="padding:40px 46px 10px" align="center">
     ${icon}
-    ${o.eyebrow ? `<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3.5px;text-transform:uppercase;color:${C.gold};margin:0 0 12px">${G(esc(o.eyebrow))}</div>` : ""}
+    ${o.eyebrow ? `<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3.5px;text-transform:uppercase;color:${C.gold};margin:0 0 12px">${esc(o.eyebrow)}</div>` : ""}
     <h1 class="h1" style="margin:0 0 14px;font-family:${FONT};font-size:30px;line-height:38px;font-weight:800;letter-spacing:-.3px;color:${C.white}">${G(esc(o.title))}</h1>
     ${o.lead ? `<p style="margin:0 auto 6px;max-width:440px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${G(esc(o.lead))}</p>` : ""}
   </td></tr>
@@ -180,7 +185,7 @@ function layout(o, info) {
   <tr><td class="px" style="padding:22px 46px 38px">
     ${hairline("0 0 22px")}
     <p style="margin:0;font-family:${FONT};font-size:14px;line-height:22px;color:${C.mute}">${G("Saygılarımızla,")}</p>
-    <p style="margin:2px 0 0;font-family:${FONT};font-size:16px;line-height:24px;font-weight:700;letter-spacing:.5px;color:${C.white}">${G(`${esc(BRAND_NAME)} <span style="color:${C.gold}">Ekibi</span>`)}</p>
+    <p style="margin:2px 0 0;font-family:${FONT};font-size:16px;line-height:24px;font-weight:700;letter-spacing:.5px;color:${C.white}">${GI(esc(BRAND_NAME))} <span style="color:${C.gold}">Ekibi</span></p>
   </td></tr>
 </table>
 
