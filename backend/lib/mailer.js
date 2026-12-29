@@ -42,13 +42,20 @@ const MONO = "'SFMono-Regular',Consolas,'Liberation Mono',Menlo,'Courier New',mo
 
 const SOCIAL_LABEL = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", twitch: "Twitch", discord: "Discord", x: "X", kick: "Kick" };
 
+// Sosyal hesaplar her e-postada görünür: panelde girilmeyen platform için varsayılan adres kullanılır
+const SOCIAL_DEFAULT = {
+  instagram: "https://instagram.com/4staresports", youtube: "https://youtube.com/@4staresports", tiktok: "https://tiktok.com/@4staresports",
+  twitch: "https://twitch.tv/4staresports", discord: "https://discord.gg/4staresports", x: "https://x.com/4staresports", kick: "https://kick.com/4staresports",
+};
+function socialList(given = {}) {
+  return Object.keys(SOCIAL_LABEL).map((k) => ({ key: k, label: SOCIAL_LABEL[k], url: safeUrl(given[k]) ? given[k] : SOCIAL_DEFAULT[k] }));
+}
+
 async function footerInfo() {
   try {
     const c = await require("./site").getContent();
-    const order = Object.keys(SOCIAL_LABEL);
-    const socials = Object.entries(c.socials || {}).filter(([k, v]) => SOCIAL_LABEL[k] && safeUrl(v)).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, v]) => ({ key: k, label: SOCIAL_LABEL[k], url: v }));
-    return { contactEmail: c.contactEmail || "", companyName: c.companyName || "", socials };
-  } catch { return { contactEmail: "", companyName: "", socials: [] }; }
+    return { contactEmail: c.contactEmail || "info@4staresports.com", companyName: c.companyName || "", socials: socialList(c.socials || {}) };
+  } catch { return { contactEmail: "info@4staresports.com", companyName: "", socials: socialList() }; }
 }
 
 const para = (p) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${esc(p).replace(/\n/g, "<br>")}</p>`;
