@@ -58,9 +58,8 @@ async function footerInfo() {
   } catch { return { contactEmail: "info@4staresports.com", companyName: "", socials: socialList() }; }
 }
 
-// Gmail (iOS/Android) karanlık modu renkleri ters çevirir. Yazılar bu sarmalla geri düzeltilir
-// (yalnız Gmail'de etkin: "u + .body" seçicisi), zeminler degrade görselle korunur.
-const G = (s) => `<span class="gs"><span class="gd">${s}</span></span>`;
+// Gmail (iOS/Android) karanlık modu renkleri ters çevirir; koyu zeminler degrade görselle korunur.
+const G = (s) => s; // Gmail yazı rengi sarmalı denendi, Gmail iOS desteklemediği için kapalı
 const para = (p) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${G(esc(p).replace(/\n/g, "<br>"))}</p>`;
 const hairline = (m = "0") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:${m}"><tr><td height="1" bgcolor="${C.goldDark}" style="height:1px;line-height:1px;font-size:0;background:${C.goldDark};background-image:linear-gradient(90deg,rgba(138,100,20,0),${C.goldLight} 50%,rgba(138,100,20,0))">&nbsp;</td></tr></table>`;
 
@@ -140,8 +139,6 @@ function layout(o, info) {
   table,td{border-collapse:separate;mso-table-lspace:0;mso-table-rspace:0}
   img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic}
   a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
-  u + .body .gs{background:#000;mix-blend-mode:screen}
-  u + .body .gd{background:#000;mix-blend-mode:difference}
   u + .body .nb{border-color:transparent!important}
   @media only screen and (max-width:620px){
     .w{width:100%!important}
