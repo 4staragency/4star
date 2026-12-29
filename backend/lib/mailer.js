@@ -83,7 +83,14 @@ function buttonHtml(button) {
 <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="${esc(url)}" style="height:52px;v-text-anchor:middle;width:280px" arcsize="23%" stroke="f" fillcolor="${C.gold}"><center style="color:${C.ink};font-family:Arial,sans-serif;font-size:15px;font-weight:bold;letter-spacing:1px">${esc(button.label)}</center></v:roundrect><![endif]-->
 <!--[if !mso]><!--><a href="${esc(url)}" target="_blank" style="display:inline-block;padding:16px 38px;font-family:${FONT};font-size:15px;line-height:20px;font-weight:700;letter-spacing:1px;color:${C.ink};text-decoration:none;border-radius:12px">${esc(button.label)}</a><!--<![endif]-->
 </td></tr></table></td></tr></table>
-<p style="margin:0 0 22px;font-family:${FONT};font-size:12px;line-height:18px;color:${C.faint};text-align:center">Düğme çalışmazsa bu bağlantıyı tarayıcınıza yapıştırın:<br><a href="${esc(url)}" style="color:${C.mute};word-break:break-all;text-decoration:underline">${esc(url)}</a></p>`;
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px"><tr>
+<td bgcolor="${C.panel}" style="background:${C.panel};border:1px solid ${C.panelLine};border-radius:999px;padding:7px 16px 7px 12px;font-family:${FONT};mso-line-height-rule:exactly">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="middle" style="padding-right:8px"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="14" height="14" alt="" style="display:block;width:14px;height:14px;border:0"></td>
+<td valign="middle" style="font-size:10px;line-height:16px;letter-spacing:2px;text-transform:uppercase;color:${C.gold};font-weight:700;white-space:nowrap;padding-right:8px">Güvenli bağlantı</td>
+<td valign="middle" style="font-size:12px;line-height:16px;color:${C.faint};padding-right:8px">|</td>
+<td valign="middle" style="font-size:12px;line-height:16px"><a href="${esc(url)}" style="color:${C.text};text-decoration:none;font-weight:600">${esc(shortUrl(url))}</a></td>
+</tr></table></td></tr></table>`;
 }
 
 function noticeBox(text) {
@@ -92,6 +99,11 @@ function noticeBox(text) {
 <td bgcolor="${C.panel}" style="background:${C.panel};border-radius:0 12px 12px 0;padding:16px 18px">
 <div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.gold};margin:0 0 6px">Güvenlik</div>
 <div style="font-family:${FONT};font-size:13px;line-height:21px;color:${C.text}">${esc(text).replace(/\n/g, "<br>")}</div></td></tr></table>`;
+}
+
+// Bağlantının kısa ve okunur hali (alan adı + yol; sorgu ve anahtar gösterilmez)
+function shortUrl(u) {
+  try { const x = new URL(u); const p = x.pathname.replace(/\/+$/, ""); const s = x.host.replace(/^www\./, "") + p; return s.length > 42 ? s.slice(0, 40) + "…" : s; } catch { return String(u).slice(0, 42); }
 }
 
 function layout(o, info) {
