@@ -18,7 +18,7 @@ export default function SignUp() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => { setStartedAt(Date.now()) }, [])
-  useEffect(() => { if (ready && member) router.replace(next) }, [ready, member, next, router])
+  useEffect(() => { if (ready && member && !busy) router.replace(member.emailVerified ? next : `/dogrula?next=${encodeURIComponent(next)}`) }, [ready, member, next, router, busy])
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
 
   const submit = async (e) => {
@@ -35,13 +35,13 @@ export default function SignUp() {
     setBusy(true)
     try {
       const r = await clientPost('/hesap/register', { ...f, elapsed: Date.now() - startedAt })
+      router.replace(`/dogrula?next=${encodeURIComponent(next)}${r.mailError ? '&hata=1' : ''}`)
       setMember(r.member)
-      router.replace(next)
     } catch (x) { setErrors(x.data?.errors || {}); setMsg(x.message); setBusy(false) }
   }
 
   return (
-    <AuthShell title="Kaydol" heading="Kaydol" lead="Hesabınla takımını kaydet ve başvurunun durumunu takip et.">
+    <AuthShell title="Kaydol" heading="Kaydol" lead="Hesabınla takımını kaydet ve başvurunun durumunu takip et. Kayıttan sonra e-postana bir doğrulama kodu göndereceğiz.">
       <form className="form" onSubmit={submit} noValidate style={{ gap: 14 }}>
         <div className="hp" aria-hidden="true"><label>Web sitesi<input tabIndex={-1} autoComplete="off" value={f.website2} onChange={set('website2')} /></label></div>
         <Field label="Görünen ad" required error={errors.displayName} hint="Oyun içi adın olabilir"><input className={`input${errors.displayName ? ' bad' : ''}`} value={f.displayName} onChange={set('displayName')} maxLength={30} autoComplete="nickname" /></Field>

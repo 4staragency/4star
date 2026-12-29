@@ -193,11 +193,7 @@ router.post("/newsletter", site.blockInMaintenance, subscribeLimiter, handle(asy
   const unsub = crypto.randomBytes(24).toString("base64url");
   const data = { status: "PENDING", confirmTokenHash: sha(confirm), unsubTokenHash: sha(unsub), consentAt: new Date(), consentVersion: site.CONSENT_VERSION, ipHash: site.ipHash(req.ip), createdAt: new Date(), unsubscribedAt: null };
   if (cur) await prisma.siteSubscriber.update({ where: { id: cur.id }, data }); else await prisma.siteSubscriber.create({ data: { email, ...data } });
-  await mailer.send({
-    to: email, subject: `${BRAND_NAME} bülten aboneliğinizi onaylayın`, title: "Aboneliğinizi onaylayın",
-    paragraphs: [`${BRAND_NAME} turnuva duyuruları, sonuçlar ve haberler için bülten aboneliği istendi.`, "Onaylamak için aşağıdaki bağlantıya tıklayın. Bu isteği siz yapmadıysanız e-postayı yok sayın; abone olmazsınız."],
-    button: { label: "Aboneliği onayla", url: `${mailer.siteUrl()}/bulten?onay=${confirm}` },
-  });
+  await mailer.send(require("../lib/memberMails").newsletterConfirm(email, `${mailer.siteUrl()}/bulten?onay=${confirm}`));
   res.json(ok);
 }));
 router.post("/newsletter/confirm", subscribeLimiter, handle(async (req, res) => {

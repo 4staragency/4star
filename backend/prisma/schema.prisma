@@ -908,8 +908,14 @@ model SiteMember {
   consentVersion String?
   ipHash         String?
   lastLoginAt    DateTime?
+  // 2026-12-29 e-posta doğrulaması: null = doğrulanmamış. verifyDeadline yalnız yeni kayıtlarda dolar;
+  // süresinde doğrulanmayan yeni hesap kendiliğinden silinir (eski hesaplar silinmez, girişte doğrulanır).
+  emailVerifiedAt DateTime?
+  verifyDeadline DateTime?
   teams          SiteTeam[]
   sessions       SiteMemberSession[]
+  codes          SiteMemberCode[]
+  devices        SiteMemberDevice[]
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 }
@@ -952,6 +958,41 @@ model SiteGalleryItem {
   tournamentId String?
   sortOrder    Int      @default(0)
   createdAt    DateTime @default(now())
+}
+
+// 2026-12-29 — e-postaya giden 6 haneli kodlar (VERIFY: hesap doğrulama, LOGIN: yeni cihaz girişi).
+// Kodun yalnız HMAC özeti tutulur; en fazla 5 deneme, 15 dakika geçerli, tek kullanımlık.
+// LOGIN kodunda challengeHash, şifre doğru girildikten sonra tarayıcıya verilen geçici anahtarın özetidir.
+model SiteMemberCode {
+  id            String     @id @default(uuid())
+  memberId      String
+  member        SiteMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  purpose       String
+  codeHash      String
+  challengeHash String?    @unique
+  attempts      Int        @default(0)
+  sends         Int        @default(1)
+  sentAt        DateTime   @default(now())
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime   @default(now())
+
+  @@index([memberId, purpose])
+}
+
+// 2026-12-29 — güvenilen cihazlar: kod doğrulandıktan sonra tarayıcıya uzun ömürlü rastgele anahtar
+// (wos_cihaz çerezi) verilir; burada yalnız özeti tutulur. Bu cihazdan girişte kod sorulmaz.
+model SiteMemberDevice {
+  id         String     @id @default(uuid())
+  memberId   String
+  member     SiteMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  tokenHash  String     @unique
+  label      String?
+  expiresAt  DateTime
+  createdAt  DateTime   @default(now())
+  lastSeenAt DateTime   @default(now())
+
+  @@index([memberId])
 }
 
 model SiteMemberReset {

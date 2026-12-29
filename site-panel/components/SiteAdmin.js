@@ -390,7 +390,7 @@ function MemberModal({ id, onClose, onChanged }) {
         <div style={{ display: 'grid', gap: 14 }}>
           <div className="sp-kv">
             {[['E-posta', <a key="e" href={`mailto:${m.email}`}>{m.email}</a>], ['Telefon', m.phone || '-'], ['PUBG ID', m.pubgId || '-'], ['Discord', m.discord || '-'], ['Durum', m.status === 'ACTIVE' ? 'Aktif' : 'Askıda'],
-              ['Kayıt', fmtDate(m.createdAt, true)], ['Son giriş', m.lastLoginAt ? fmtDate(m.lastLoginAt, true) : '-'], ['Onay metni', m.consentAt ? `${m.consentVersion || '-'} · ${fmtDate(m.consentAt, true)}` : '-']].map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
+              ['Kayıt', fmtDate(m.createdAt, true)], ['E-posta doğrulama', m.emailVerifiedAt ? `Doğrulandı · ${fmtDate(m.emailVerifiedAt, true)}` : 'Doğrulanmadı'], ['Son giriş', m.lastLoginAt ? fmtDate(m.lastLoginAt, true) : '-'], ['Onay metni', m.consentAt ? `${m.consentVersion || '-'} · ${fmtDate(m.consentAt, true)}` : '-']].map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
           </div>
           <div>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Takımları</div>
@@ -678,6 +678,9 @@ export function ContentTab({ section: initialSection }) {
           </SpCard>
           <SpCard title="Bülten">
             <SpSwitch on={c.newsletterEnabled !== false} onToggle={() => set('newsletterEnabled', c.newsletterEnabled === false)} label="Bülten abonelik formu açık" hint="E-posta servisi kuruluysa sitenin alt kısmında görünür." />
+          </SpCard>
+          <SpCard title="Üye güvenliği" desc="Yeni hesaplar e-postaya giden 6 haneli kodla doğrulanır; doğrulanmayan yeni hesap 48 saatte silinir. Girişte e-posta kodu ne zaman istensin?">
+            <SpSwitch on={c.loginCodeMode === 'ALWAYS'} onToggle={() => set('loginCodeMode', c.loginCodeMode === 'ALWAYS' ? 'NEW_DEVICE' : 'ALWAYS')} label="Her girişte e-posta kodu iste" hint={c.loginCodeMode === 'ALWAYS' ? 'Her girişte kod istenir (en güvenli, üyeler için daha zahmetli).' : 'Yalnız yeni ya da tanınmayan cihazdan girişte kod istenir (önerilen).'} />
           </SpCard>
         </>}
 

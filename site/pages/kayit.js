@@ -106,6 +106,23 @@ export default function Register({ options, content }) {
     )
   }
 
+  if (ready && member && !member.emailVerified) {
+    return (
+      <Layout pageKey="kayit" title="Takım kaydı" content={content}>
+        <PageHead pageKey="kayit" content={content} kicker="Başvuru" title={<>Takımını <span className="gold-text">kaydet</span></>} />
+        <section className="section-tight">
+          <div className="wrap">
+            <div className="card card-pad" style={{ display: 'grid', gap: 14, maxWidth: 620 }}>
+              <h3 style={{ margin: 0 }}>Önce e-postanı doğrula</h3>
+              <p className="muted" style={{ margin: 0 }}>Takım kaydı için {member.email} adresine gönderdiğimiz 6 haneli kodla hesabını doğrulaman gerekiyor.</p>
+              <div><Link href="/dogrula?next=/kayit" className="btn btn-gold">E-postamı doğrula</Link></div>
+            </div>
+          </div>
+        </section>
+      </Layout>
+    )
+  }
+
   if (!ready || !member) {
     return (
       <Layout pageKey="kayit" title="Takım kaydı" content={content}>

@@ -32,18 +32,69 @@ router.get("/me", handle(async (req, res) => {
   res.json({ success: true, member: sm.publicMember(m) });
 }));
 
+// Kayıt: hesap açılır, oturum başlar, e-postaya 6 haneli doğrulama kodu gider. Doğrulanmadan takım kaydı
+// ve yükleme yapılamaz; 48 saatte doğrulanmayan hesap silinir.
 router.post("/register", site.blockInMaintenance, registerLimiter, handle(async (req, res) => {
   if (isBot(req.body)) return res.status(400).json({ success: false, message: "Kayıt tamamlanamadı, tekrar deneyin" });
+  if (!sm.mailOn()) return res.status(503).json({ success: false, message: "Kayıt şu an geçici olarak kapalı (doğrulama e-postası gönderilemiyor). Lütfen daha sonra tekrar deneyin." });
   const m = await sm.register(req.body, req.ip);
   await sm.startSession(res, m.id);
   logger.info(`Site: yeni üye ${m.id}`);
-  res.status(201).json({ success: true, member: sm.publicMember(m) });
+  let mailError = null;
+  try { await sm.sendVerifyCode(m); } catch (e) { mailError = e.message || "Kod gönderilemedi"; }
+  res.status(201).json({ success: true, member: sm.publicMember(m), needVerify: true, mailError });
 }));
 
+// Giriş: şifre doğruysa —
+//  • e-posta doğrulanmamışsa oturum açılır ve doğrulama kodu gönderilir (needVerify)
+//  • güvenilen cihaz değilse (ya da panelde "her girişte kod" seçiliyse) oturum AÇILMAZ; e-postaya giriş
+//    kodu gider, tarayıcıya geçici challenge verilir (needCode)
+//  • aksi halde doğrudan oturum açılır
 router.post("/login", loginLimiter, handle(async (req, res) => {
   const m = await sm.login(req.body);
+  if (!m.emailVerifiedAt) {
+    await sm.startSession(res, m.id);
+    let mailError = null;
+    try { await sm.sendVerifyCode(m); } catch (e) { mailError = e.status === 429 ? null : (e.message || "Kod gönderilemedi"); }
+    return res.json({ success: true, member: sm.publicMember(m), needVerify: true, mailError });
+  }
+  const mode = (await site.getContent()).loginCodeMode === "ALWAYS" ? "ALWAYS" : "NEW_DEVICE";
+  const trusted = await sm.isTrustedDevice(req, m.id);
+  if (sm.mailOn() && (mode === "ALWAYS" || !trusted)) {
+    const ch = await sm.startLoginChallenge(m, req.headers["user-agent"]);
+    return res.json({ success: true, needCode: true, challenge: ch.challenge, email: ch.email, newDevice: !trusted });
+  }
   await sm.startSession(res, m.id);
   res.json({ success: true, member: sm.publicMember(m) });
+}));
+
+const codeLimiter = limiter(15 * 60 * 1000, 20, "Çok fazla kod denemesi. 15 dakika sonra tekrar deneyin.", { skipSuccessfulRequests: true });
+const resendLimiter = limiter(60 * 60 * 1000, 10, "Çok fazla kod isteği. 1 saat sonra tekrar deneyin.");
+
+router.post("/login/code", codeLimiter, handle(async (req, res) => {
+  const m = await sm.confirmLogin(req.body?.challenge, req.body?.code);
+  const trustedBefore = await sm.isTrustedDevice(req, m.id);
+  await sm.startSession(res, m.id);
+  if (req.body?.remember !== false) await sm.trustDevice(req, res, m.id);
+  if (!trustedBefore) sm.notifyNewDevice(m, req);
+  res.json({ success: true, member: sm.publicMember(m) });
+}));
+router.post("/login/resend", resendLimiter, handle(async (req, res) => {
+  await sm.resendLoginCode(req.body?.challenge, req.headers["user-agent"]);
+  res.json({ success: true, message: "Yeni kod gönderildi" });
+}));
+
+// Hesap doğrulama (oturum açık, e-posta doğrulanmamış üye)
+router.post("/verify", codeLimiter, sm.requireMember, handle(async (req, res) => {
+  const m = await sm.confirmVerify(req.member, req.body?.code);
+  await sm.trustDevice(req, res, m.id);
+  logger.info(`Site: üye e-postasını doğruladı ${m.id}`);
+  res.json({ success: true, member: sm.publicMember(m) });
+}));
+router.post("/verify/resend", resendLimiter, sm.requireMember, handle(async (req, res) => {
+  if (req.member.emailVerifiedAt) return res.json({ success: true, already: true });
+  await sm.sendVerifyCode(req.member);
+  res.json({ success: true, message: "Yeni kod gönderildi" });
 }));
 
 router.post("/logout", handle(async (req, res) => {
@@ -51,19 +102,23 @@ router.post("/logout", handle(async (req, res) => {
   res.json({ success: true });
 }));
 
-router.patch("/me", sm.requireMember, handle(async (req, res) => {
+router.patch("/me", sm.requireMember, sm.requireVerified, handle(async (req, res) => {
   const m = await sm.updateProfile(req.member.id, req.body);
   res.json({ success: true, member: sm.publicMember(m) });
 }));
 
 router.post("/password", sensitiveLimiter, sm.requireMember, handle(async (req, res) => {
   await sm.changePassword(req.member, req.body, req.siteSessionId);
+  await sm.forgetDevices(req.member.id, req);
+  sm.notifyPasswordChanged(req.member, req, "change");
   res.json({ success: true });
 }));
 
 router.post("/delete", sensitiveLimiter, sm.requireMember, handle(async (req, res) => {
   await sm.deleteAccount(req.member, req.body?.password);
   res.clearCookie(sm.COOKIE, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
+  res.clearCookie("wos_cihaz", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
+  sm.notifyDeleted(req.member);
   logger.info(`Site: üye hesabını sildi ${req.member.id}`);
   res.json({ success: true });
 }));
@@ -80,8 +135,12 @@ router.get("/reset/:token", handle(async (req, res) => {
   res.json({ success: true, valid: !!(await sm.findReset(req.params.token)) });
 }));
 router.post("/reset", sensitiveLimiter, handle(async (req, res) => {
-  const m = await sm.resetPassword(req.body);
+  const m0 = await sm.resetPassword(req.body);
+  const m = await require("../lib/prisma").siteMember.findUnique({ where: { id: m0.id } });
+  await sm.forgetDevices(m.id, null);
   await sm.startSession(res, m.id);
+  await sm.trustDevice(req, res, m.id);
+  sm.notifyPasswordChanged(m, req, "reset");
   logger.info(`Site: üye şifresini sıfırladı ${m.id}`);
   res.json({ success: true, member: sm.publicMember(m) });
 }));

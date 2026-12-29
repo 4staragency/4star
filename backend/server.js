@@ -59,5 +59,6 @@ app.use((err, req, res, next) => {
 const PORT = Number(process.env.PORT) || 5100;
 server.listen(PORT, "0.0.0.0", () => logger.info(`4STAR sunucusu :${PORT} üzerinde çalışıyor`));
 require("./lib/uploadCleanup").start(); // 2026-12-29 — kullanılmayan üye görselleri
+require("./lib/siteMember").startCleanup(); // 2026-12-29 — süresinde doğrulanmayan yeni hesaplar
 
 module.exports = { app, server };

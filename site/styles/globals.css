@@ -802,3 +802,10 @@ h2 { font-size: clamp(1.45rem, 2.8vw, 2.2rem); }
   html .announce, html .footer-col b, html .field .hint, html .player-card span { font-size: 12px; }
   .player-card a { display: inline-block; padding: 6px 0; }
 }
+
+/* 2026-12-29 — e-posta doğrulama kodu alanı */
+.code-input { font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; font-size: 1.9rem; font-weight: 700; letter-spacing: 0.55em; text-align: center; padding: 14px 10px 14px calc(10px + 0.55em); min-height: 64px; }
+.code-input::placeholder { letter-spacing: 0.55em; opacity: 0.35; }
+.code-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.9rem; }
+.link-btn { background: none; border: 0; padding: 6px 0; color: var(--gold-light); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; min-height: 40px; }
+.link-btn:disabled { color: var(--dim, #8a90a0); text-decoration: none; cursor: default; }

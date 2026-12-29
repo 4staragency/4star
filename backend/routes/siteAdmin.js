@@ -79,7 +79,7 @@ router.get("/members", handle(async (req, res) => {
   const q = site.str(req.query.q, 60).toLowerCase();
   const members = await prisma.siteMember.findMany({
     where: q ? { OR: [{ email: { contains: q } }, { displayName: { contains: q } }] } : {},
-    select: { id: true, email: true, displayName: true, phone: true, pubgId: true, discord: true, status: true, createdAt: true, lastLoginAt: true, _count: { select: { teams: true } } },
+    select: { id: true, email: true, displayName: true, phone: true, pubgId: true, discord: true, status: true, createdAt: true, lastLoginAt: true, emailVerifiedAt: true, _count: { select: { teams: true } } },
     orderBy: { createdAt: "desc" }, take: 500,
   });
   res.json({ success: true, members: members.map(({ _count, ...m }) => ({ ...m, teamCount: _count.teams })) });
@@ -335,7 +335,7 @@ router.post("/newsletter/send", handle(async (req, res) => {
       try {
         await prisma.siteSubscriber.update({ where: { id: s.id }, data: { unsubTokenHash: require("crypto").createHash("sha256").update(tok).digest("hex") } });
         const unsubUrl = `${mailer.siteUrl()}/bulten?ayril=${tok}`;
-        await mailer.send({ to: s.email, subject, title: subject, paragraphs: body.split(/\n{2,}/), footer: `Bu bülteni ${s.email} adresiyle abone olduğunuz için aldınız. Abonelikten çıkmak için: ${unsubUrl}`, headers: { "List-Unsubscribe": `<${unsubUrl}>` } });
+        await mailer.send(require("../lib/memberMails").newsletter(s.email, subject, body, unsubUrl));
         ok++;
       } catch { fail++; }
       await new Promise((r) => setTimeout(r, 250));
@@ -516,14 +516,7 @@ async function notifyTeam(id) {
   const to = t?.owner?.email || t?.captainEmail;
   if (!t || !to || !["APPROVED", "REJECTED"].includes(t.status)) return false;
   const ok = t.status === "APPROVED";
-  await mailer.send({
-    to, subject: ok ? `${t.name} başvurunuz onaylandı` : `${t.name} başvurunuz hakkında`,
-    title: ok ? "Takımınız yayında" : "Başvurunuz onaylanmadı",
-    paragraphs: ok
-      ? [`Merhaba ${t.owner?.displayName || t.captainName || ""},`, `${t.name} takım başvurunuz onaylandı ve takımınız sitede yayında. Turnuva duyuruları için bizi takip etmeyi unutmayın.`]
-      : [`Merhaba ${t.owner?.displayName || t.captainName || ""},`, `${t.name} takım başvurunuz şu an için onaylanmadı. Bilgilerinizi güncelleyip yeniden başvurabilir ya da sorularınız için bizimle iletişime geçebilirsiniz.`],
-    button: ok ? { label: "Takım sayfası", url: `${mailer.siteUrl()}/takimlar/${t.slug}` } : { label: "Hesabım", url: `${mailer.siteUrl()}/hesabim` },
-  });
+  await mailer.send(require("../lib/memberMails").teamDecision(to, t.owner?.displayName || t.captainName || "", t.name, ok, ok ? `${mailer.siteUrl()}/takimlar/${t.slug}` : `${mailer.siteUrl()}/hesabim`));
   return true;
 }
 router.post("/teams/:id/notify", handle(async (req, res) => {

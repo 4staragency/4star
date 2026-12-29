@@ -14,10 +14,10 @@ export default function Account() {
   const router = useRouter()
   const { member, ready, setMember, logout } = useAuth()
   const [teams, setTeams] = useState(null)
-  useEffect(() => { if (ready && !member) router.replace('/giris?next=/hesabim') }, [ready, member, router])
+  useEffect(() => { if (ready && !member) router.replace('/giris?next=/hesabim'); else if (ready && member && !member.emailVerified) router.replace('/dogrula?next=/hesabim') }, [ready, member, router])
   const loadTeams = useCallback(() => { clientGet('/hesap/teams').then((r) => setTeams(r.teams)).catch(() => setTeams([])) }, [])
   useEffect(() => { if (member) loadTeams() }, [member, loadTeams])
-  if (!ready || !member) return <Layout title="Hesabım"><section className="section"><div className="wrap center dim">Yükleniyor</div></section></Layout>
+  if (!ready || !member || !member.emailVerified) return <Layout title="Hesabım"><section className="section"><div className="wrap center dim">Yükleniyor</div></section></Layout>
 
   return (
     <Layout title="Hesabım">

@@ -17,6 +17,7 @@ export default function Cookies({ content }) {
         <thead><tr><th>Ad</th><th>Amaç</th><th>Süre</th><th>Tür</th></tr></thead>
         <tbody>
           <tr><td>wos_uye</td><td>Giriş yaptığınızda oturumunuzu açık tutar. Yalnız giriş yapınca oluşur, çıkış yapınca silinir. İçinde kişisel bilgi yoktur; rastgele bir anahtardır.</td><td>30 gün</td><td>Zorunlu</td></tr>
+          <tr><td>wos_cihaz</td><td>E-posta koduyla doğruladığınız cihazı hatırlar; bu cihazdan girişte yeniden kod istenmez. Hesabınızı e-posta koduyla doğruladığınızda oluşur; girişte “Bu cihazı hatırla” işaretini kaldırırsanız oluşmaz. İçinde kişisel bilgi yoktur; rastgele bir anahtardır. Şifrenizi değiştirdiğinizde diğer cihazlardaki anahtarlar geçersiz olur.</td><td>180 gün</td><td>Zorunlu</td></tr>
           {ga ? <tr><td>_ga, _ga_*</td><td>Google Analytics: sayfa görüntüleme sayısı, ziyaret süresi, cihaz türü gibi toplu istatistikler. IP adresi kısaltılarak işlenir. Google Ireland Ltd. tarafından sağlanır; veriler yurt dışındaki sunucularda işlenebilir.</td><td>En çok 2 yıl</td><td>Analiz (onaylı)</td></tr> : null}
         </tbody>
       </table>

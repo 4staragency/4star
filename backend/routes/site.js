@@ -10,7 +10,7 @@ const site = require("../lib/site");
 const { makeUpload } = require("../lib/imageUpload");
 const { checkMimeType, safeDelete, scanForMalware } = require("../lib/fileUtils");
 const logger = require("../lib/logger");
-const { requireMember } = require("../lib/siteMember");
+const { requireMember, requireVerified } = require("../lib/siteMember");
 const r7 = require("../lib/r7Client");
 
 const router = express.Router();
@@ -158,7 +158,7 @@ router.get("/form-options", handle(async (req, res) => {
 }));
 
 // ── Başvurular ───────────────────────────────────────────────────────────
-router.post("/teams/register", site.blockInMaintenance, teamSubmitLimiter, requireMember, handle(async (req, res) => {
+router.post("/teams/register", site.blockInMaintenance, teamSubmitLimiter, requireMember, requireVerified, handle(async (req, res) => {
   if (isBot(req.body)) return res.status(201).json({ success: true });
   const content = await site.getContent();
   if (content.registrationOpen === false) return res.status(403).json({ success: false, message: "Takım kaydı şu an kapalı" });
@@ -175,7 +175,7 @@ router.post("/applications", site.blockInMaintenance, appSubmitLimiter, handle(a
   res.status(201).json({ success: true });
 }));
 
-router.post("/upload", site.blockInMaintenance, uploadLimiter, requireMember, makeUpload(3 * 1024 * 1024).single("image"), handle(async (req, res) => {
+router.post("/upload", site.blockInMaintenance, uploadLimiter, requireMember, requireVerified, makeUpload(3 * 1024 * 1024).single("image"), handle(async (req, res) => {
   if (!req.file) return res.status(400).json({ success: false, message: "Dosya seçilmedi" });
   if (!checkMimeType(req.file.path, ["jpg", "png", "webp"])) { safeDelete(req.file.path); return res.status(400).json({ success: false, message: "Yalnız PNG, JPG ya da WEBP yüklenebilir" }); }
   const scan = await scanForMalware(req.file.path);
