@@ -22,6 +22,7 @@ export const TABS = [
   { key: 'teams', label: 'Takım başvuruları ve takımlar' },
   { key: 'sponsorApps', label: 'Sponsor başvuruları' },
   { key: 'tournamentApps', label: 'Turnuva başvuruları' },
+  { key: 'contact', label: 'İletişim mesajları' },
   { key: 'members', label: 'Üyeler' },
   { key: 'sponsors', label: 'Sponsorlar' },
   { key: 'tournaments', label: 'Turnuvalar' },
@@ -29,6 +30,7 @@ export const TABS = [
   { key: 'gallery', label: 'Galeri' },
   { key: 'newsletter', label: 'Bülten' },
   { key: 'content', label: 'Site içerikleri' },
+  { key: 'mail', label: 'E-posta' },
   { key: 'logs', label: 'İşlem kayıtları' },
   { key: 'server', label: 'Sunucu durumu' },
 ]
@@ -250,12 +252,13 @@ export function ApplicationsTab({ type, onChange }) {
   const [status, setStatus] = useState('')
   const [list, setList] = useState(null)
   const [sel, setSel] = useState([])
+  const [notify, setNotify] = useState(true)
   const load = useCallback(() => {
     api.get('/site-admin/applications', { params: { type, status: status || undefined } }).then((r) => { setList(r.data.applications); setSel([]) }).catch((e) => { toast.error(errMsg(e)); setList([]) })
   }, [type, status])
   useEffect(() => { setList(null); load() }, [load])
   const update = async (a, body) => {
-    try { await api.patch(`/site-admin/applications/${a.id}`, body); toast.success('Güncellendi'); load(); onChange() } catch (e) { toast.error(errMsg(e)) }
+    try { const r = await api.patch(`/site-admin/applications/${a.id}`, body.status ? { ...body, notify } : body); toast.success(`Güncellendi${r.data.notified ? ' · başvurana e-posta gönderildi' : ''}`); load(); onChange() } catch (e) { toast.error(errMsg(e)) }
   }
   const remove = async (a) => {
     if (!window.confirm(`${a.title} başvurusu kalıcı olarak silinsin mi?`)) return
@@ -263,7 +266,7 @@ export function ApplicationsTab({ type, onChange }) {
   }
   const bulk = async (action) => {
     if (action === 'DELETE' && !window.confirm(`${sel.length} başvuru kalıcı olarak silinsin mi?`)) return
-    try { const r = await api.post('/site-admin/applications/bulk', { ids: sel, action }); toast.success(`${r.data.count} başvuru güncellendi`); load(); onChange() } catch (e) { toast.error(errMsg(e)) }
+    try { const r = await api.post('/site-admin/applications/bulk', { ids: sel, action, notify }); toast.success(`${r.data.count} başvuru güncellendi${r.data.notified ? ` · ${r.data.notified} e-posta gönderildi` : ''}`); load(); onChange() } catch (e) { toast.error(errMsg(e)) }
   }
   const allOn = list?.length > 0 && sel.length === list.length
   return (
@@ -273,6 +276,7 @@ export function ApplicationsTab({ type, onChange }) {
       </div>
       <div className="sp-toolbar">
         {list?.length ? <label className="sp-inline"><Checkbox checked={allOn} onChange={(v) => setSel(v ? list.map((a) => a.id) : [])} label="Tümünü seç" /> Tümünü seç ({list.length})</label> : null}
+        <label className="sp-inline" title="Durum değişince başvurana e-posta gönderilir (inceleniyor, kabul, ret)"><Checkbox checked={notify} onChange={setNotify} label="Durumu e-postayla bildir" /> Durumu e-postayla bildir</label>
         <div className="sp-toolbar-right"><ExportButton kind={type === 'SPONSOR' ? 'sponsor-applications' : 'tournament-applications'} /></div>
       </div>
       {!list ? <p className="wos-muted">Yükleniyor…</p> : !list.length ? <Empty>Başvuru yok.</Empty> : (
@@ -681,6 +685,12 @@ export function ContentTab({ section: initialSection }) {
           </SpCard>
           <SpCard title="Üye güvenliği" desc="Yeni hesaplar e-postaya giden 6 haneli kodla doğrulanır; doğrulanmayan yeni hesap 48 saatte silinir. Girişte e-posta kodu ne zaman istensin?">
             <SpSwitch on={c.loginCodeMode === 'ALWAYS'} onToggle={() => set('loginCodeMode', c.loginCodeMode === 'ALWAYS' ? 'NEW_DEVICE' : 'ALWAYS')} label="Her girişte e-posta kodu iste" hint={c.loginCodeMode === 'ALWAYS' ? 'Her girişte kod istenir (en güvenli, üyeler için daha zahmetli).' : 'Yalnız yeni ya da tanınmayan cihazdan girişte kod istenir (önerilen).'} />
+          </SpCard>
+          <SpCard title="Yönetim paneli güvenliği" desc="Panele tanınmayan bir cihazdan girişte, yöneticinin kayıtlı e-posta adresine 6 haneli kod gider. Kod girilmeden panel açılmaz.">
+            <SpSwitch on={c.adminLoginCodeMode === 'ALWAYS'} onToggle={() => set('adminLoginCodeMode', c.adminLoginCodeMode === 'ALWAYS' ? 'NEW_DEVICE' : 'ALWAYS')} label="Panele her girişte e-posta kodu iste" hint={c.adminLoginCodeMode === 'ALWAYS' ? 'Her panel girişinde kod istenir.' : 'Yalnız yeni ya da tanınmayan cihazdan panel girişinde kod istenir (önerilen).'} />
+          </SpCard>
+          <SpCard title="Yönetici bildirimleri" desc="Yeni takım, sponsorluk ve turnuva başvuruları ile iletişim formu mesajları bu adrese e-postayla bildirilir. Boş bırakılırsa iletişim e-postası kullanılır.">
+            <Field label="Bildirim e-postası"><input className="input" type="email" value={c.adminNotifyEmail || ''} placeholder={c.contactEmail || 'info@4staresports.com'} onChange={(e) => set('adminNotifyEmail', e.target.value)} maxLength={160} /></Field>
           </SpCard>
         </>}
 

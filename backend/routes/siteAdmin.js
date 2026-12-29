@@ -26,16 +26,17 @@ const log = (req, action, entity, id, detail) => writeLog(req.user.id, action, e
 const teamInclude = { players: { orderBy: [{ isSubstitute: "asc" }, { sortOrder: "asc" }] }, owner: { select: { id: true, email: true, displayName: true } } };
 
 router.get("/summary", handle(async (req, res) => {
-  const [pendingTeams, newSponsor, newTournament, teams, sponsors] = await Promise.all([
+  const [pendingTeams, newSponsor, newTournament, teams, verified, sponsors, newContact] = await Promise.all([
     prisma.siteTeam.count({ where: { status: "PENDING" } }),
     prisma.siteApplication.count({ where: { type: "SPONSOR", status: "NEW" } }),
     prisma.siteApplication.count({ where: { type: "TOURNAMENT", status: "NEW" } }),
     prisma.siteTeam.count({ where: { status: "APPROVED" } }),
     prisma.siteTeam.count({ where: { status: "APPROVED", verified: true } }),
     prisma.siteSponsor.count({ where: { isActive: true } }),
+    prisma.siteContactMessage.count({ where: { status: "NEW" } }),
   ]);
   const members = await prisma.siteMember.count();
-  res.json({ success: true, summary: { pendingTeams, newSponsor, newTournament, teams, sponsors, members } });
+  res.json({ success: true, summary: { pendingTeams, newSponsor, newTournament, teams, verified, sponsors, members, newContact } });
 }));
 
 // ── Takımlar ─────────────────────────────────────────────────────────────
@@ -189,9 +190,15 @@ router.patch("/applications/:id", handle(async (req, res) => {
   }
   if (req.body?.note !== undefined) data.note = site.text(req.body.note, 1000) || null;
   if (!Object.keys(data).length) return res.status(400).json({ success: false, message: "Değişiklik yok" });
+  const before = await prisma.siteApplication.findUnique({ where: { id: req.params.id }, select: { status: true } });
+  if (!before) return res.status(404).json({ success: false, message: "Başvuru bulunamadı" });
   const a = await prisma.siteApplication.update({ where: { id: req.params.id }, data });
   await log(req, "SITE_APPLICATION_UPDATE", "SiteApplication", a.id, `${a.type} başvurusu: ${a.title} (${Object.keys(data).join(", ")}${data.status ? ` → ${data.status}` : ""})`);
-  res.json({ success: true, application: site.adminApplication(a) });
+  // 2026-12-29 — durum değişti ve "e-posta gönder" seçiliyse başvurana bildirim
+  let notified = false;
+  if (req.body?.notify && data.status && data.status !== before.status) notified = await require("../lib/siteNotify").appStatus(a).catch(() => false);
+  if (notified) await log(req, "SITE_APPLICATION_NOTIFY", "SiteApplication", a.id, `Başvurana durum e-postası gönderildi (${a.status})`);
+  res.json({ success: true, application: site.adminApplication(a), notified });
 }));
 
 router.delete("/applications/:id", handle(async (req, res) => {
@@ -503,9 +510,12 @@ router.post("/applications/bulk", handle(async (req, res) => {
     return res.json({ success: true, count: r.count });
   }
   if (!site.APP_STATUSES.includes(action)) return res.status(400).json({ success: false, message: "Geçersiz işlem" });
-  const r = await prisma.siteApplication.updateMany({ where: { id: { in: ids } }, data: { status: action } });
+  const changed = await prisma.siteApplication.findMany({ where: { id: { in: ids }, status: { not: action } }, select: { id: true } });
+  const r = await prisma.siteApplication.updateMany({ where: { id: { in: ids } }, data: { status: action, reviewedBy: req.user.id, reviewedAt: new Date() } });
   await log(req, "SITE_APPLICATION_BULK_STATUS", "SiteApplication", ids.join(",").slice(0, 190), `${r.count} başvuru toplu güncellendi → ${action}`);
-  res.json({ success: true, count: r.count });
+  let notified = 0;
+  if (req.body?.notify) for (const a of await prisma.siteApplication.findMany({ where: { id: { in: changed.map((x) => x.id) } } })) if (await require("../lib/siteNotify").appStatus(a).catch(() => false)) notified++;
+  res.json({ success: true, count: r.count, notified });
 }));
 
 // Takım sahibine sonuç e-postası (yalnız onay/ret; e-posta servisi kuruluysa)
@@ -585,6 +595,69 @@ router.get("/export/:kind", handle(async (req, res) => {
   res.setHeader("Content-Disposition", `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`);
   res.setHeader("Cache-Control", "no-store");
   res.send(csv);
+}));
+
+
+// ── 2026-12-29 İletişim mesajları ────────────────────────────────────────
+router.get("/contact", handle(async (req, res) => {
+  const status = ["NEW", "READ"].includes(req.query.status) ? req.query.status : undefined;
+  const list = await prisma.siteContactMessage.findMany({ where: status ? { status } : {}, orderBy: { createdAt: "desc" }, take: 300, select: { id: true, name: true, email: true, subject: true, message: true, status: true, createdAt: true } });
+  const unread = await prisma.siteContactMessage.count({ where: { status: "NEW" } });
+  res.json({ success: true, messages: list, unread });
+}));
+router.patch("/contact/:id", handle(async (req, res) => {
+  const status = req.body?.status === "READ" ? "READ" : "NEW";
+  const m = await prisma.siteContactMessage.update({ where: { id: req.params.id }, data: { status } });
+  res.json({ success: true, message: { id: m.id, status: m.status } });
+}));
+router.delete("/contact/:id", handle(async (req, res) => {
+  const m = await prisma.siteContactMessage.delete({ where: { id: req.params.id } });
+  await log(req, "SITE_CONTACT_DELETE", "SiteContactMessage", m.id, `İletişim mesajı silindi: ${m.subject}`);
+  res.json({ success: true });
+}));
+
+// ── 2026-12-29 E-posta kayıtları ve deneme e-postası ─────────────────────
+const MAIL_KINDS = {
+  verify: "Hesap doğrulama kodu", loginCode: "Giriş kodu", welcome: "Hoş geldiniz", newDevice: "Yeni cihaz uyarısı", reset: "Şifre sıfırlama",
+  passwordChanged: "Şifre değişti", deleted: "Hesap silindi", newsletterConfirm: "Bülten onayı", newsletter: "Bülten", teamDecision: "Takım kararı",
+  teamReceived: "Takım başvurusu alındı", appReceived: "Başvuru alındı", appStatus: "Başvuru durumu", adminNewApplication: "Yeni başvuru (yönetici)",
+  contactToAdmin: "İletişim mesajı (yönetici)", contactReceived: "İletişim alındı", emailChangeCode: "E-posta değişikliği kodu", emailChanged: "E-posta değişti uyarısı",
+  adminLoginCode: "Panel giriş kodu", adminNewDevice: "Panel yeni cihaz", adminReset: "Panel şifre sıfırlama", adminPasswordChanged: "Panel şifre değişti", test: "Deneme",
+};
+const maskTo = (e) => { const [u, d] = String(e).split("@"); return d ? `${u.slice(0, 2)}${"•".repeat(Math.max(2, Math.min(5, u.length - 2)))}@${d}` : "•••"; };
+router.get("/mail-log", handle(async (req, res) => {
+  const where = {};
+  if (req.query.status === "FAILED" || req.query.status === "SENT") where.status = req.query.status;
+  if (typeof req.query.kind === "string" && MAIL_KINDS[req.query.kind]) where.kind = req.query.kind;
+  const [list, day, dayFailed, week] = await Promise.all([
+    prisma.siteMailLog.findMany({ where, orderBy: { createdAt: "desc" }, take: 300 }),
+    prisma.siteMailLog.count({ where: { createdAt: { gt: new Date(Date.now() - 864e5) } } }),
+    prisma.siteMailLog.count({ where: { status: "FAILED", createdAt: { gt: new Date(Date.now() - 864e5) } } }),
+    prisma.siteMailLog.count({ where: { createdAt: { gt: new Date(Date.now() - 7 * 864e5) } } }),
+  ]);
+  const limit = Number(process.env.MAIL_DAILY_LIMIT) || 0;
+  const mailer = require("../lib/mailer");
+  res.json({
+    success: true,
+    configured: mailer.isConfigured(),
+    stats: { day, dayFailed, week, limit },
+    kinds: MAIL_KINDS,
+    logs: list.map((l) => ({ id: l.id, kind: l.kind, kindLabel: MAIL_KINDS[l.kind] || l.kind, to: maskTo(l.to), subject: l.subject, status: l.status, error: l.error, createdAt: l.createdAt })),
+  });
+}));
+router.post("/mail-test", handle(async (req, res) => {
+  const mailer = require("../lib/mailer");
+  if (!mailer.isConfigured()) return res.status(400).json({ success: false, message: "E-posta servisi kurulu değil" });
+  const u = await prisma.user.findUnique({ where: { id: req.user.id }, select: { email: true, username: true } });
+  const to = site.str(req.body?.to, 160).toLowerCase() || u.email;
+  if (!require("../lib/siteNotify").okAddr(to)) return res.status(400).json({ success: false, message: "Geçerli bir e-posta adresi yazın" });
+  try {
+    await mailer.send(require("../lib/memberMails").test(to, u.username));
+  } catch {
+    return res.status(502).json({ success: false, message: "Deneme e-postası gönderilemedi. E-posta kayıtlarındaki hata ayrıntısına bakın." });
+  }
+  await log(req, "SITE_MAIL_TEST", "SiteMailLog", "-", `Deneme e-postası gönderildi: ${maskTo(to)}`);
+  res.json({ success: true, to });
 }));
 
 module.exports = router;

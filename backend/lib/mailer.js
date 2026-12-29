@@ -45,7 +45,8 @@ const SOCIAL_LABEL = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikT
 async function footerInfo() {
   try {
     const c = await require("./site").getContent();
-    const socials = Object.entries(c.socials || {}).filter(([k, v]) => SOCIAL_LABEL[k] && safeUrl(v)).map(([k, v]) => ({ label: SOCIAL_LABEL[k], url: v }));
+    const order = Object.keys(SOCIAL_LABEL);
+    const socials = Object.entries(c.socials || {}).filter(([k, v]) => SOCIAL_LABEL[k] && safeUrl(v)).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, v]) => ({ key: k, label: SOCIAL_LABEL[k], url: v }));
     return { contactEmail: c.contactEmail || "", socials };
   } catch { return { contactEmail: "", socials: [] }; }
 }
@@ -96,7 +97,8 @@ function noticeBox(text) {
 function layout(o, info) {
   const site = siteUrl();
   const year = new Date().getFullYear();
-  const socials = info.socials.map((s) => `<a href="${esc(s.url)}" target="_blank" style="color:${C.goldLight};text-decoration:none;font-weight:600;letter-spacing:.5px">${esc(s.label)}</a>`).join(`<span style="color:${C.faint}">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span>`);
+  // Sosyal medya: altın simgeler (site/public/brand/mail/s-<ad>.png), her biri hesaba bağlı
+  const socials = info.socials.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr>${info.socials.map((s) => `<td style="padding:0 5px"><a href="${esc(s.url)}" target="_blank" title="${esc(s.label)}" style="text-decoration:none"><img src="${esc(site)}/brand/mail/s-${esc(s.key)}.png" width="38" height="38" alt="${esc(s.label)}" style="display:block;width:38px;height:38px;border:0"></a></td>`).join("")}</tr></table>` : "";
   const contact = info.contactEmail ? `Sorularınız için <a href="mailto:${esc(info.contactEmail)}" style="color:${C.goldLight};text-decoration:none">${esc(info.contactEmail)}</a>` : "";
   const unsub = safeUrl(o.unsubscribeUrl);
   const icon = o.icon ? `<img src="${esc(site)}/brand/mail/${esc(o.icon)}.png" width="88" height="88" alt="" style="display:block;margin:0 auto 18px;width:88px;height:88px">` : "";
@@ -155,7 +157,7 @@ function layout(o, info) {
 
 <table role="presentation" class="w" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px">
   <tr><td class="px" align="center" style="padding:28px 30px 0;font-family:${FONT};font-size:12px;line-height:20px;color:${C.mute}">
-    ${socials ? `<div style="margin:0 0 16px;font-size:13px">${socials}</div>` : ""}
+    ${socials ? `<div style="margin:0 0 6px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:${C.gold};font-weight:700">Bizi takip edin</div><div style="margin:10px 0 20px">${socials}</div>` : ""}
     ${o.footer ? `<div style="margin:0 0 10px">${esc(o.footer)}</div>` : ""}
     ${contact ? `<div style="margin:0 0 10px">${contact}</div>` : ""}
     ${unsub ? `<div style="margin:0 0 10px">Bu e-postaları almak istemiyorsanız <a href="${esc(unsub)}" style="color:${C.goldLight};text-decoration:underline">abonelikten çıkabilirsiniz</a>.</div>` : ""}
@@ -182,6 +184,7 @@ function textVersion(o, info) {
   if (o.notice) L.push(`Güvenlik: ${o.notice}`, "");
   L.push("Saygılarımızla,", `${BRAND_NAME} Ekibi`, "", "—");
   if (o.footer) L.push(o.footer);
+  for (const s of info.socials) L.push(`${s.label}: ${s.url}`);
   if (info.contactEmail) L.push(`Sorularınız için: ${info.contactEmail}`);
   if (safeUrl(o.unsubscribeUrl)) L.push(`Abonelikten çıkmak için: ${o.unsubscribeUrl}`);
   L.push(siteUrl());
@@ -199,10 +202,14 @@ async function send(o) {
   const { html, text } = await render(o);
   const headers = { ...(o.headers || {}) };
   if (safeUrl(o.unsubscribeUrl) && !headers["List-Unsubscribe"]) headers["List-Unsubscribe"] = `<${o.unsubscribeUrl}>`;
+  // Kayıt: tür, alıcı, konu, sonuç (kodlar konuda geçtiği için konu kaydında 6 haneli sayılar gizlenir)
+  const logRow = (status, error) => require("./prisma").siteMailLog.create({ data: { kind: String(o.kind || "diger").slice(0, 40), to: String(o.to).slice(0, 160), subject: String(o.subject || "").replace(/\b\d{6}\b/g, "••••••").slice(0, 200), status, error: error ? String(error).slice(0, 200) : null } }).catch(() => {});
   try {
-    await t.sendMail({ from: process.env.MAIL_FROM, to: o.to, subject: o.subject, text, html, headers });
+    await t.sendMail({ from: process.env.MAIL_FROM, to: o.to, ...(o.replyTo ? { replyTo: o.replyTo } : {}), subject: o.subject, text, html, headers });
+    logRow("SENT");
   } catch (e) {
-    logger.warn(`E-posta gönderilemedi (${o.subject}): ${e.message}`);
+    logger.warn(`E-posta gönderilemedi (${o.kind || o.subject}): ${e.message}`);
+    logRow("FAILED", e.message);
     throw Object.assign(new Error("E-posta gönderilemedi"), { status: 502, code: "MAIL_FAIL" });
   }
 }
@@ -213,4 +220,15 @@ async function verify() {
   try { await t.verify(); return { configured: true, ok: true }; } catch (e) { return { configured: true, ok: false, error: e.message.slice(0, 160) }; }
 }
 
-module.exports = { isConfigured, send, render, verify, siteUrl };
+// 90 günden eski e-posta kayıtları ve iletişim mesajları silinir
+function startLogCleanup() {
+  const run = async () => {
+    const p = require("./prisma"); const before = new Date(Date.now() - 90 * 864e5);
+    await p.siteMailLog.deleteMany({ where: { createdAt: { lt: before } } }).catch(() => {});
+    await p.siteContactMessage.deleteMany({ where: { createdAt: { lt: before } } }).catch(() => {});
+  };
+  setTimeout(run, 10 * 60e3).unref?.();
+  setInterval(run, 12 * 3600e3).unref?.();
+}
+
+module.exports = { isConfigured, send, render, verify, siteUrl, startLogCleanup };

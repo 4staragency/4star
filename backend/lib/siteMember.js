@@ -338,4 +338,37 @@ function startCleanup() {
   setInterval(run, 3600e3).unref?.();
 }
 
-module.exports = { mailOn, requireVerified, sendVerifyCode, confirmVerify, startLoginChallenge, resendLoginCode, confirmLogin, isTrustedDevice, trustDevice, forgetDevices, notifyNewDevice, notifyPasswordChanged, notifyDeleted, cleanupUnverified, startCleanup, requestReset, findReset, resetPassword, COOKIE, publicMember, startSession, endSession, memberFromReq, requireMember, register, login, updateProfile, changePassword, deleteAccount, myTeams };
+// ── 2026-12-29 E-posta adresi değiştirme ──────────────────────────────────
+// 1) Mevcut şifre + yeni adres → yeni adrese 6 haneli kod (yeni adres kodun yanında saklanır)
+// 2) Kod doğru → adres değişir, eski adrese uyarı, diğer oturumlar ve hatırlanan cihazlar kapanır
+async function startEmailChange(member, body) {
+  if (!mailOn()) throw new SiteError(503, "E-posta servisi şu an çalışmıyor. Bizimle iletişime geçin.");
+  if (!(await bcrypt.compare(String(body?.password || "").slice(0, 72), member.passwordHash))) throw new SiteError(400, "Şifre hatalı", { errors: { password: "Şifre hatalı" } });
+  const e = email(body?.email);
+  if (!e) throw new SiteError(400, "Geçerli bir e-posta girin", { errors: { email: "Geçerli bir e-posta girin" } });
+  if (e === member.email) throw new SiteError(400, "Bu zaten şu anki e-posta adresiniz", { errors: { email: "Şu anki adresiniz" } });
+  if (await prisma.siteMember.findUnique({ where: { email: e }, select: { id: true } })) throw new SiteError(409, "Bu e-posta başka bir hesapta kayıtlı", { errors: { email: "Bu e-posta kayıtlı" } });
+  const row = await prisma.siteMemberCode.findFirst({ where: { memberId: member.id, purpose: "EMAIL", usedAt: null }, orderBy: { createdAt: "desc" } });
+  if (row && row.payload === e) tooSoon(row);
+  const recent = await prisma.siteMemberCode.count({ where: { memberId: member.id, purpose: "EMAIL", createdAt: { gt: new Date(Date.now() - 3600e3) } } });
+  if (recent >= 5) throw new SiteError(429, "Çok fazla deneme. 1 saat sonra tekrar deneyin.");
+  await prisma.siteMemberCode.updateMany({ where: { memberId: member.id, purpose: "EMAIL", usedAt: null }, data: { usedAt: new Date() } });
+  const code = newCode();
+  await prisma.siteMemberCode.create({ data: { memberId: member.id, purpose: "EMAIL", payload: e, codeHash: codeHash(member.id, "EMAIL", code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60e3) } });
+  await require("./mailer").send(mails.emailChangeCode(member, e, code, CODE_MINUTES));
+  return maskEmail(e);
+}
+async function confirmEmailChange(member, code, keepSessionId) {
+  const row = await prisma.siteMemberCode.findFirst({ where: { memberId: member.id, purpose: "EMAIL", usedAt: null }, orderBy: { createdAt: "desc" } });
+  await checkCode(row, "EMAIL", code);
+  const e = row.payload;
+  if (await prisma.siteMember.findFirst({ where: { email: e, NOT: { id: member.id } }, select: { id: true } })) throw new SiteError(409, "Bu e-posta başka bir hesapta kayıtlı");
+  const old = member.email;
+  const m = await prisma.siteMember.update({ where: { id: member.id }, data: { email: e, emailVerifiedAt: new Date(), verifyDeadline: null } });
+  if (keepSessionId) await prisma.siteMemberSession.deleteMany({ where: { memberId: member.id, NOT: { id: keepSessionId } } }).catch(() => {});
+  await prisma.siteMemberDevice.deleteMany({ where: { memberId: member.id } }).catch(() => {});
+  require("./mailer").send(mails.emailChanged(old, m, e, fmtTime(new Date()))).catch(() => {});
+  return m;
+}
+
+module.exports = { startEmailChange, confirmEmailChange, mailOn, requireVerified, sendVerifyCode, confirmVerify, startLoginChallenge, resendLoginCode, confirmLogin, isTrustedDevice, trustDevice, forgetDevices, notifyNewDevice, notifyPasswordChanged, notifyDeleted, cleanupUnverified, startCleanup, requestReset, findReset, resetPassword, COOKIE, publicMember, startSession, endSession, memberFromReq, requireMember, register, login, updateProfile, changePassword, deleteAccount, myTeams };

@@ -5,6 +5,7 @@ import { LogOut, Plus } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, Field, TeamLogo } from '../components/ui'
 import { clientGet, clientPatch, clientPost } from '../lib/api'
+import CodeInput, { useCountdown } from '../components/CodeInput'
 import { useAuth } from '../lib/auth'
 import { fmtDate } from '../lib/labels'
 
@@ -51,8 +52,9 @@ export default function Account() {
 
           <Profile member={member} onSaved={setMember} />
           <PasswordForm />
+          <EmailForm member={member} onChanged={setMember} />
           <div className="card card-pad form-section">
-            <div className="form-section-title"><span className="n">4</span> Oturum ve hesap</div>
+            <div className="form-section-title"><span className="n">5</span> Oturum ve hesap</div>
             <button className="btn btn-ghost" style={{ justifySelf: 'start' }} onClick={async () => { await logout(); router.push('/') }}><LogOut size={16} /> Çıkış yap</button>
             <DeleteAccount onDeleted={() => { setMember(null); router.push('/') }} />
           </div>
@@ -107,6 +109,55 @@ function PasswordForm() {
       </div>
       {msg ? <div className={`alert${msg.ok ? ' ok' : ''}`} role="status">{msg.t}</div> : null}
       <button className="btn btn-navy btn-sm" style={{ justifySelf: 'start' }} disabled={busy || !f.current || !f.next}>{busy ? 'Değiştiriliyor' : 'Şifreyi değiştir'}</button>
+    </form>
+  )
+}
+
+// 2026-12-29 — E-posta adresi değiştirme: şifre + yeni adres → yeni adrese kod → onay
+function EmailForm({ member, onChanged }) {
+  const [step, setStep] = useState('form')
+  const [f, setF] = useState({ email: '', password: '' })
+  const [sentTo, setSentTo] = useState('')
+  const [code, setCode] = useState('')
+  const [msg, setMsg] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [left, setLeft] = useCountdown(0)
+  const send = async (e) => {
+    e?.preventDefault(); setBusy(true); setMsg(null)
+    try { const r = await clientPost('/hesap/email', f); setSentTo(r.email); setStep('code'); setCode(''); setLeft(60) } catch (x) { setMsg({ ok: false, t: x.message }); if (x.data?.retryAfter) setLeft(x.data.retryAfter) }
+    setBusy(false)
+  }
+  const confirm = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg(null)
+    try {
+      const r = await clientPost('/hesap/email/confirm', { code })
+      onChanged(r.member); setStep('form'); setF({ email: '', password: '' })
+      setMsg({ ok: true, t: 'E-posta adresin değişti. Eski adresine bilgilendirme gönderildi; diğer cihazlardaki oturumlar kapatıldı.' })
+    } catch (x) { setMsg({ ok: false, t: x.message }); setCode(''); if (x.data?.expired) setStep('form') }
+    setBusy(false)
+  }
+  return step === 'code' ? (
+    <form className="card card-pad form-section" onSubmit={confirm} noValidate>
+      <div className="form-section-title"><span className="n">4</span> E-posta adresini değiştir</div>
+      <p className="muted" style={{ margin: 0 }}>{sentTo} adresine 6 haneli kod gönderdik. Kodu yazınca adresin değişir.</p>
+      <Field label="Doğrulama kodu"><CodeInput id="eposta-kod" value={code} onChange={setCode} autoFocus disabled={busy} /></Field>
+      {msg ? <div className={`alert${msg.ok ? ' ok' : ''}`} role="status">{msg.t}</div> : null}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button className="btn btn-navy btn-sm" disabled={busy || code.length !== 6}>{busy ? 'Doğrulanıyor' : 'Onayla'}</button>
+        <button type="button" className="link-btn" disabled={left > 0 || busy} onClick={() => send()}>{left > 0 ? `Yeni kod (${left} sn)` : 'Yeni kod gönder'}</button>
+        <button type="button" className="link-btn" onClick={() => { setStep('form'); setMsg(null) }}>Vazgeç</button>
+      </div>
+    </form>
+  ) : (
+    <form className="card card-pad form-section" onSubmit={send} noValidate>
+      <div className="form-section-title"><span className="n">4</span> E-posta adresini değiştir</div>
+      <p className="muted" style={{ margin: 0 }}>Şu anki adresin: <b>{member.email}</b>. Yeni adrese bir doğrulama kodu göndereceğiz.</p>
+      <div className="form-grid">
+        <Field label="Yeni e-posta"><input className="input" type="email" autoComplete="email" maxLength={120} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Şifren"><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+      </div>
+      {msg ? <div className={`alert${msg.ok ? ' ok' : ''}`} role="status">{msg.t}</div> : null}
+      <button className="btn btn-navy btn-sm" style={{ justifySelf: 'start' }} disabled={busy || !f.email || !f.password}>{busy ? 'Gönderiliyor' : 'Kod gönder'}</button>
     </form>
   )
 }

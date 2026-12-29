@@ -970,6 +970,7 @@ model SiteMemberCode {
   purpose       String
   codeHash      String
   challengeHash String?    @unique
+  payload       String?    // EMAIL amaçlı kodda yeni e-posta adresi
   attempts      Int        @default(0)
   sends         Int        @default(1)
   sentAt        DateTime   @default(now())
@@ -1028,4 +1029,62 @@ model SiteNewsletter {
   failCount Int      @default(0)
   createdBy String?
   createdAt DateTime @default(now())
+}
+
+// ── 2026-12-29 Yönetim paneli e-posta güvenliği ────────────────────────────
+// Panel girişinde yeni cihaz kodu (LOGIN) ve panel şifre sıfırlama (RESET). Yalnız özetler tutulur.
+model AdminCode {
+  id            String    @id @default(uuid())
+  userId        String
+  purpose       String
+  codeHash      String
+  challengeHash String    @unique
+  attempts      Int       @default(0)
+  sends         Int       @default(1)
+  sentAt        DateTime  @default(now())
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([userId, purpose])
+}
+
+model AdminDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  label      String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// 2026-12-29 — İletişim formu mesajları (90 gün saklanır; panelde görünür, info@ adresine de gider)
+model SiteContactMessage {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    String   @default("NEW") // NEW | READ
+  ipHash    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// 2026-12-29 — Gönderilen e-posta kayıtları (içerik ve kod tutulmaz; 90 gün saklanır)
+model SiteMailLog {
+  id        String   @id @default(uuid())
+  kind      String
+  to        String
+  subject   String
+  status    String // SENT | FAILED
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([kind])
 }

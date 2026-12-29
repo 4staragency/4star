@@ -25,6 +25,8 @@ const readLimiter = limiter(60 * 1000, 240, "Çok sık istek. Biraz bekleyin.", 
 const TOO_MANY = "Bu bağlantıdan çok fazla başvuru gönderildi. 1 saat sonra tekrar deneyin.";
 const teamSubmitLimiter = limiter(60 * 60 * 1000, 5, TOO_MANY, true);
 const appSubmitLimiter = limiter(60 * 60 * 1000, 5, TOO_MANY, true);
+const contactLimiter = limiter(60 * 60 * 1000, 5, TOO_MANY, true);
+const notify = require("../lib/siteNotify");
 const uploadLimiter = limiter(60 * 60 * 1000, 30, "Çok fazla görsel yüklendi. 1 saat sonra tekrar deneyin.");
 
 const handle = (fn) => async (req, res) => {
@@ -164,6 +166,7 @@ router.post("/teams/register", site.blockInMaintenance, teamSubmitLimiter, requi
   if (content.registrationOpen === false) return res.status(403).json({ success: false, message: "Takım kaydı şu an kapalı" });
   const t = await site.createTeam(req.body, { fromSite: true, ip: req.ip, ownerId: req.member.id });
   logger.info(`Site: yeni takım başvurusu ${t.name} (${t.id})`);
+  notify.teamReceived(t, req.member);
   res.status(201).json({ success: true, team: { name: t.name, status: t.status } });
 }));
 
@@ -172,6 +175,28 @@ router.post("/applications", site.blockInMaintenance, appSubmitLimiter, handle(a
   const clean = site.cleanApplication(req.body);
   const a = await prisma.siteApplication.create({ data: { ...clean, consentAt: new Date(), consentVersion: site.CONSENT_VERSION, ipHash: site.ipHash(req.ip) } });
   logger.info(`Site: yeni ${a.type} başvurusu ${a.title} (${a.id})`);
+  notify.appReceived(a);
+  res.status(201).json({ success: true });
+}));
+
+// 2026-12-29 — İletişim formu: mesaj kaydedilir, info@ adresine gider, gönderene "alındı" e-postası
+router.post("/contact", site.blockInMaintenance, contactLimiter, handle(async (req, res) => {
+  if (isBot(req.body)) return res.status(201).json({ success: true });
+  const b = req.body || {};
+  const name = site.str(b.name, 80);
+  const email = site.str(b.email, 160).toLowerCase();
+  const subject = site.str(b.subject, 120);
+  const message = site.text(b.message, 3000);
+  const errors = {};
+  if (name.length < 2) errors.name = "Adınızı yazın";
+  if (!notify.okAddr(email)) errors.email = "Geçerli bir e-posta girin";
+  if (subject.length < 3) errors.subject = "Konu yazın";
+  if (message.length < 10) errors.message = "Mesajınız en az 10 karakter olmalı";
+  if (!b.consent) errors.consent = "Devam etmek için aydınlatma metnini onaylayın";
+  if (Object.keys(errors).length) return res.status(400).json({ success: false, message: "Formdaki hataları düzeltin", errors });
+  const m = await prisma.siteContactMessage.create({ data: { name, email, subject, message, ipHash: site.ipHash(req.ip) } });
+  logger.info(`Site: yeni iletişim mesajı (${m.id})`);
+  notify.contact(m);
   res.status(201).json({ success: true });
 }));
 

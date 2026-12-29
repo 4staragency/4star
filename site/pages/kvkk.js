@@ -20,6 +20,8 @@ export default function Kvkk({ content }) {
           <tr><td>Takım kaydı — oyuncular</td><td>Oyun içi ad, rol, isteğe bağlı fotoğraf</td><td>Başvuru onaylanırsa evet</td></tr>
           <tr><td>Takım kaydı — oyuncular</td><td>PUBG ID</td><td>Hayır</td></tr>
           <tr><td>Sponsor ve turnuva başvurusu</td><td>Ad soyad, e-posta, telefon, firma/kurum, unvan, web sitesi, bütçe aralığı, mesaj</td><td>Hayır</td></tr>
+          <tr><td>İletişim formu</td><td>Ad soyad, e-posta, konu, mesaj (90 gün sonra silinir)</td><td>Hayır</td></tr>
+          <tr><td>Gönderilen e-postalar</td><td>E-postanın türü, alıcı adresi, konu ve gönderim sonucu; e-postanın içeriği ve kodlar kaydedilmez (90 gün sonra silinir)</td><td>Hayır</td></tr>
           <tr><td>Tüm formlar</td><td>Onay zamanı ve metin sürümü; IP adresinizin sunucudaki gizli bir anahtarla alınmış, geri döndürülemeyen özeti (IP adresinin kendisi saklanmaz)</td><td>Hayır</td></tr>
         </tbody>
       </table>
@@ -31,6 +33,7 @@ export default function Kvkk({ content }) {
         <li>Turnuvaları düzenlemek; takım ve oyuncu kimliğini (PUBG ID) turnuva kurallarına göre kontrol etmek,</li>
         <li>Onaylanan takımları sitede ve canlı yayın ekranlarında (takım adı, kısaltma, logo, oyuncu adları) tanıtmak,</li>
         <li>Sponsorluk ve turnuva düzenleme taleplerine teklif hazırlamak ve sizinle iletişim kurmak,</li>
+        <li>İletişim formundan gelen mesajlara yanıt vermek; başvuru, hesap ve güvenlik e-postalarını göndermek ve gönderildiğini takip etmek,</li>
         <li>Formların kötüye kullanılmasını (sahte ve otomatik başvuru) önlemek.</li>
       </ul>
 

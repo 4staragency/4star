@@ -318,6 +318,8 @@ const DEFAULT_CONTENT = {
   announcementUrl: "",
   announcementUntil: "",
   maintenanceMode: false,
+  adminLoginCodeMode: "NEW_DEVICE", // 2026-12-29 yönetim paneli girişinde e-posta kodu: NEW_DEVICE | ALWAYS
+  adminNotifyEmail: "", // yeni başvuru / iletişim bildirimlerinin gideceği adres (boşsa iletişim e-postası)
   loginCodeMode: "NEW_DEVICE", // 2026-12-29 girişte e-posta kodu: NEW_DEVICE (yalnız yeni cihaz) | ALWAYS (her giriş)
   hostingProvider: "", // KVKK: barındırma sağlayıcısı ve ülkesi (panelden)
   retentionPeriod: "", // KVKK: başvuru verisi saklama süresi (panelden)
@@ -397,6 +399,8 @@ function cleanContent(b) {
   if (b.announcementUrl !== undefined) { const u = str(b.announcementUrl, 200); c.announcementUrl = /^\/(?!\/)[\w\-/?=&#.%]*$/.test(u) || /^https:\/\/[^\s]+$/i.test(u) ? u : ""; }
   if (b.announcementUntil !== undefined) { const d = b.announcementUntil ? new Date(b.announcementUntil) : null; c.announcementUntil = d && !isNaN(d) ? d.toISOString() : ""; }
   if (b.maintenanceMode !== undefined) c.maintenanceMode = !!b.maintenanceMode;
+  if (b.adminLoginCodeMode !== undefined) c.adminLoginCodeMode = b.adminLoginCodeMode === "ALWAYS" ? "ALWAYS" : "NEW_DEVICE";
+  if (b.adminNotifyEmail !== undefined) { const e = str(b.adminNotifyEmail, 160).toLowerCase(); c.adminNotifyEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) ? e : ""; }
   if (b.loginCodeMode !== undefined) c.loginCodeMode = b.loginCodeMode === "ALWAYS" ? "ALWAYS" : "NEW_DEVICE";
   if (b.legalTexts !== undefined && b.legalTexts && typeof b.legalTexts === "object") {
     c.legalTexts = {};

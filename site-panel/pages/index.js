@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, Medal, LogOut, Menu, X, ExternalLink, RefreshCw } from 'lucide-react'
+import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, Medal, LogOut, Menu, X, ExternalLink, RefreshCw, MessagesSquare, Send } from 'lucide-react'
 import api, { fetchCurrentUser, logout, ROLE_LABELS, MANAGER_ROLES } from '../lib/api'
 import { Empty } from '../components/ui'
 import { TABS, TeamsTab, ApplicationsTab, MembersTab, SponsorsTab, NewsTab, GalleryTab, NewsletterTab, ContentTab } from '../components/SiteAdmin'
 import { OverviewTab, LogsTab, GlobalSearch } from '../components/SitePro'
 import { ServerTab } from '../components/ServerStatus'
 import { TournamentsTab } from '../components/Tournaments'
+import { ContactTab, MailTab } from '../components/MailCenter'
 
-const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, content: Settings, logs: ScrollText, server: Server, tournaments: Medal }
+const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, contact: MessagesSquare, mail: Send, content: Settings, logs: ScrollText, server: Server, tournaments: Medal }
 const GROUPS = [
   { label: null, keys: ['overview'] },
   { label: 'Başvurular', keys: ['teams', 'sponsorApps', 'tournamentApps'] },
-  { label: 'Topluluk', keys: ['members', 'sponsors', 'newsletter'] },
+  { label: 'Topluluk', keys: ['contact', 'members', 'sponsors', 'newsletter'] },
   { label: 'İçerik', keys: ['tournaments', 'news', 'gallery', 'content'] },
-  { label: 'Sistem', keys: ['server', 'logs'] },
+  { label: 'Sistem', keys: ['mail', 'server', 'logs'] },
 ]
 const SUBTITLES = {
   overview: 'Bekleyen işler, sayılar ve son hareketler tek ekranda.',
@@ -23,6 +24,8 @@ const SUBTITLES = {
   teams: 'Takım başvurularını onaylayın, düzenleyin ya da R7 yayın motoruna aktarın. İletişim bilgileri sitede hiçbir zaman görünmez.',
   sponsorApps: 'Sponsorluk teklif isteklerini takip edin, not düşün, durumunu güncelleyin.',
   tournamentApps: 'Turnuva düzenletme isteklerini takip edin.',
+  contact: 'Sitedeki iletişim formundan gelen mesajlar. Her mesaj e-postayla da bildirilir; 90 gün sonra silinir.',
+  mail: 'Gönderilen e-postalar, başarısız olanlar ve deneme e-postası. İçerik ve kodlar kaydedilmez; kayıtlar 90 gün tutulur.',
   members: 'Site üye hesapları. Bir satıra tıklayınca ayrıntılar açılır.',
   sponsors: 'Sitede görünen sponsorlar, logoları ve sıraları.',
   news: 'Haber yazın, taslak tutun ya da ileri tarihe planlayın.',
@@ -66,7 +69,7 @@ export default function SitePanel() {
   }, [manager, loadSummary])
 
   if (!user) return <div className="sp-boot"><img src="/brand/logo-192.png" alt="" /></div>
-  const count = { teams: summary?.pendingTeams, sponsorApps: summary?.newSponsor, tournamentApps: summary?.newTournament }
+  const count = { teams: summary?.pendingTeams, sponsorApps: summary?.newSponsor, tournamentApps: summary?.newTournament, contact: summary?.newContact }
   const totalPending = (count.teams || 0) + (count.sponsorApps || 0) + (count.tournamentApps || 0)
   const label = TABS.find((t) => t.key === tab)?.label
   const go = (k, s, qq) => {
@@ -145,6 +148,8 @@ export default function SitePanel() {
                 {tab === 'teams' && <TeamsTab onChange={loadSummary} initialQ={q} />}
                 {tab === 'sponsorApps' && <ApplicationsTab type="SPONSOR" onChange={loadSummary} />}
                 {tab === 'tournamentApps' && <ApplicationsTab type="TOURNAMENT" onChange={loadSummary} />}
+                {tab === 'contact' && <ContactTab onChange={loadSummary} />}
+                {tab === 'mail' && <MailTab />}
                 {tab === 'members' && <MembersTab initialQ={q} />}
                 {tab === 'sponsors' && <SponsorsTab />}
                 {tab === 'tournaments' && <TournamentsTab />}

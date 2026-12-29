@@ -4,8 +4,10 @@ const { BRAND_NAME } = require("./brand");
 
 const site = () => require("./mailer").siteUrl();
 const hi = (m) => `Merhaba ${m.displayName},`;
+const fmt = (d) => new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "long", timeStyle: "short" }).format(new Date(d));
+const maskEmail = (e) => { const [u, d] = String(e).split("@"); return `${u.slice(0, 2)}${"•".repeat(Math.max(2, Math.min(6, u.length - 2)))}@${d}`; };
 
-module.exports = {
+const mails = {
   verify: (m, code, minutes) => ({
     to: m.email,
     subject: `${code} — ${BRAND_NAME} hesap doğrulama kodunuz`,
@@ -139,4 +141,183 @@ module.exports = {
     details: [["Takım", teamName], ["Durum", approved ? "Onaylandı" : "Onaylanmadı"]],
     button: { label: approved ? "Takım sayfasını gör" : "Hesabıma git", url },
   }),
+
+  // ── Başvurular (2026-12-29) ──────────────────────────────────────────────
+  teamReceived: (to, name, teamName) => ({
+    to,
+    subject: `${teamName} takım başvurunuz alındı`,
+    preheader: "Başvurunuz inceleme sırasına alındı. Sonucu e-postayla ve hesabınızdan öğrenebilirsiniz.",
+    icon: "takim",
+    eyebrow: "Takım başvurusu",
+    title: "Başvurunuz alındı",
+    lead: `${teamName} takım başvurunuz bize ulaştı ve inceleme sırasına alındı.`,
+    paragraphs: [`Merhaba ${name || ""},`.replace(" ,", ","), "Ekibimiz başvurunuzu inceledikten sonra sonucu size e-postayla bildirecek. Başvurunuzun durumunu dilediğiniz zaman hesabınızdan da görebilirsiniz."],
+    details: [["Takım", teamName], ["Durum", "İnceleniyor"]],
+    button: { label: "Başvurumu takip et", url: `${site()}/hesabim` },
+  }),
+
+  appReceived: (a) => ({
+    to: a.contactEmail,
+    subject: a.type === "SPONSOR" ? `${BRAND_NAME} sponsorluk başvurunuz alındı` : `${BRAND_NAME} turnuva düzenleme başvurunuz alındı`,
+    preheader: "Başvurunuz bize ulaştı. Ekibimiz en kısa sürede sizinle iletişime geçecek.",
+    icon: "basvuru",
+    eyebrow: a.type === "SPONSOR" ? "Sponsorluk başvurusu" : "Turnuva düzenleme başvurusu",
+    title: "Başvurunuz alındı",
+    lead: "İlginiz için teşekkür ederiz. Başvurunuz bize ulaştı ve inceleme sırasına alındı.",
+    paragraphs: [`Merhaba ${a.contactName},`, "Ekibimiz başvurunuzu inceleyip en kısa sürede bu e-posta adresi üzerinden sizinle iletişime geçecek. Eklemek istediğiniz bir bilgi olursa bu e-postayı yanıtlamanız yeterli."],
+    details: [[a.type === "SPONSOR" ? "Firma" : "Turnuva", a.title], ["Başvuru tarihi", fmt(a.createdAt)], ["Durum", "Alındı"]],
+  }),
+
+  appStatus: (a) => {
+    const S = { IN_REVIEW: ["İnceleniyor", "Başvurunuz incelemeye alındı", "Başvurunuz ekibimiz tarafından inceleniyor. Değerlendirme tamamlanınca size tekrar yazacağız."], ACCEPTED: ["Kabul edildi", "Başvurunuz kabul edildi", "Başvurunuz olumlu değerlendirildi. Ekibimiz ayrıntılar ve sonraki adımlar için sizinle bu e-posta adresi üzerinden iletişime geçecek."], REJECTED: ["Olumsuz", "Başvurunuz hakkında", "Başvurunuzu dikkatle inceledik; ancak şu an için olumlu dönüş yapamıyoruz. İlginiz için teşekkür eder, ileride yeniden başvurmanızdan memnuniyet duyarız."] }[a.status];
+    if (!S) return null;
+    return {
+      to: a.contactEmail,
+      subject: `${a.title} — ${S[1]}`,
+      preheader: S[2].slice(0, 110),
+      icon: "basvuru",
+      eyebrow: a.type === "SPONSOR" ? "Sponsorluk başvurusu" : "Turnuva düzenleme başvurusu",
+      title: S[1],
+      lead: S[2],
+      paragraphs: [`Merhaba ${a.contactName},`, "Sorularınız için bu e-postayı yanıtlayabilirsiniz."],
+      details: [[a.type === "SPONSOR" ? "Firma" : "Turnuva", a.title], ["Durum", S[0]]],
+    };
+  },
+
+  adminNewApplication: (to, kindLabel, title, rows, panelUrl) => ({
+    to,
+    subject: `Yeni ${kindLabel}: ${title}`,
+    preheader: `Sitede yeni bir ${kindLabel} var. Panelden inceleyebilirsiniz.`,
+    icon: "yenibasvuru",
+    eyebrow: "Yönetici bildirimi",
+    title: `Yeni ${kindLabel}`,
+    lead: "Sitede yeni bir başvuru yapıldı. Ayrıntılar aşağıda.",
+    details: rows,
+    button: { label: "Panelde incele", url: panelUrl },
+    footer: "Bu bildirim yalnız 4STAR yöneticilerine gönderilir.",
+  }),
+
+  // ── İletişim formu ──────────────────────────────────────────────────────
+  contactToAdmin: (to, msg, panelUrl) => ({
+    to,
+    replyTo: `"${msg.name.replace(/"/g, "")}" <${msg.email}>`,
+    subject: `İletişim formu: ${msg.subject}`,
+    preheader: `${msg.name} sitedeki iletişim formundan yazdı.`,
+    icon: "iletisim",
+    eyebrow: "Yönetici bildirimi",
+    title: "Yeni iletişim mesajı",
+    lead: "Bu e-postayı yanıtladığınızda yanıtınız doğrudan gönderene gider.",
+    details: [["Gönderen", msg.name], ["E-posta", msg.email], ["Konu", msg.subject], ["Tarih", fmt(msg.createdAt)]],
+    after: [msg.message],
+    button: { label: "Panelde gör", url: panelUrl },
+    footer: "Bu bildirim yalnız 4STAR yöneticilerine gönderilir.",
+  }),
+
+  contactReceived: (msg) => ({
+    to: msg.email,
+    subject: `${BRAND_NAME} — mesajınız alındı`,
+    preheader: "Mesajınız bize ulaştı. En kısa sürede yanıt vereceğiz.",
+    icon: "iletisim",
+    eyebrow: "İletişim",
+    title: "Mesajınız alındı",
+    lead: "Bize yazdığınız için teşekkür ederiz. Mesajınız ekibimize ulaştı.",
+    paragraphs: [`Merhaba ${msg.name},`, "En kısa sürede bu e-posta adresi üzerinden size dönüş yapacağız. Eklemek istediğiniz bir şey olursa bu e-postayı yanıtlayabilirsiniz."],
+    details: [["Konu", msg.subject], ["Tarih", fmt(msg.createdAt)]],
+  }),
+
+  // ── E-posta adresi değiştirme ────────────────────────────────────────────
+  emailChangeCode: (m, newEmail, code, minutes) => ({
+    to: newEmail,
+    subject: `${code} — ${BRAND_NAME} yeni e-posta adresinizi doğrulayın`,
+    preheader: `Yeni e-posta adresiniz için doğrulama kodu: ${code}`,
+    icon: "eposta",
+    eyebrow: "E-posta değişikliği",
+    title: "Yeni adresinizi doğrulayın",
+    lead: "Hesabınızın e-posta adresini bu adresle değiştirmek istediniz.",
+    paragraphs: [hi(m), "Değişikliği tamamlamak için aşağıdaki kodu hesap sayfanızdaki doğrulama alanına yazın."],
+    code, codeNote: `Kod ${minutes} dakika geçerlidir.`,
+    notice: "Bu isteği siz yapmadıysanız bu e-postayı yok sayın; hiçbir şey değişmez.",
+  }),
+
+  emailChanged: (oldEmail, m, newEmail, time) => ({
+    to: oldEmail,
+    subject: `${BRAND_NAME} hesabınızın e-posta adresi değiştirildi`,
+    preheader: "Hesabınızın e-posta adresi değiştirildi. Bu siz değilseniz hemen bize yazın.",
+    icon: "eposta",
+    eyebrow: "Güvenlik bildirimi",
+    title: "E-posta adresiniz değiştirildi",
+    lead: "Hesabınızın e-posta adresi değiştirildi. Bundan sonraki e-postalar yeni adrese gidecek.",
+    paragraphs: [hi(m)],
+    details: [["Eski adres", oldEmail], ["Yeni adres", maskEmail(newEmail)], ["Tarih", `${time} (TSİ)`]],
+    notice: "Bu değişikliği siz yapmadıysanız bu e-postayı yanıtlayarak bize hemen haber verin.",
+  }),
+
+  // ── Yönetim paneli ───────────────────────────────────────────────────────
+  adminLoginCode: (u, code, minutes, device, time) => ({
+    to: u.email,
+    subject: `${code} — ${BRAND_NAME} yönetim paneli giriş kodu`,
+    preheader: `Panel giriş kodunuz: ${code}. Bu giriş siz değilseniz şifrenizi hemen değiştirin.`,
+    icon: "panel",
+    eyebrow: "Yönetim paneli",
+    title: "Panel giriş kodunuz",
+    lead: "Yönetim paneline giriş yapılıyor. Girişi tamamlamak için kodu panel giriş ekranına yazın.",
+    paragraphs: [`Merhaba ${u.username},`],
+    code, codeNote: `Kod ${minutes} dakika geçerlidir.`,
+    details: [["Cihaz", device], ["Tarih", `${time} (TSİ)`]],
+    notice: "Bu girişi siz yapmıyorsanız birisi panel şifrenizi biliyor demektir. Şifrenizi hemen değiştirin; kod olmadan panele giriş yapılamaz.",
+  }),
+
+  adminNewDevice: (u, device, time) => ({
+    to: u.email,
+    subject: `${BRAND_NAME} yönetim paneline yeni bir cihazdan giriş yapıldı`,
+    preheader: `${device} ile ${time} tarihinde panele giriş yapıldı.`,
+    icon: "panel",
+    eyebrow: "Yönetim paneli güvenliği",
+    title: "Panele yeni cihazdan giriş",
+    lead: "Yönetim paneline daha önce kullanılmamış bir cihazdan giriş yapıldı.",
+    paragraphs: [`Merhaba ${u.username},`, "Giriş e-postanıza gönderilen kodla doğrulandı."],
+    details: [["Hesap", u.username], ["Cihaz", device], ["Tarih", `${time} (TSİ)`]],
+    notice: "Bu girişi siz yapmadıysanız panel şifrenizi hemen sıfırlayın ve diğer yöneticilere haber verin.",
+  }),
+
+  adminReset: (u, url, minutes) => ({
+    to: u.email,
+    subject: `${BRAND_NAME} yönetim paneli şifre sıfırlama`,
+    preheader: `Panel şifrenizi sıfırlama bağlantısı ${minutes} dakika geçerlidir.`,
+    icon: "sifirla",
+    eyebrow: "Yönetim paneli",
+    title: "Panel şifrenizi sıfırlayın",
+    lead: "Yönetim paneli hesabınız için şifre sıfırlama istendi.",
+    paragraphs: [`Merhaba ${u.username},`, `Aşağıdaki düğmeyle yeni şifrenizi belirleyin. Bağlantı ${minutes} dakika geçerlidir ve yalnız bir kez kullanılabilir.`],
+    button: { label: "Yeni şifre belirle", url },
+    notice: "Bu isteği siz yapmadıysanız bu e-postayı yok sayın; şifreniz değişmez. Bağlantıyı kimseyle paylaşmayın.",
+  }),
+
+  adminPasswordChanged: (u, device, time, how) => ({
+    to: u.email,
+    subject: `${BRAND_NAME} yönetim paneli şifreniz değiştirildi`,
+    preheader: "Panel şifreniz değiştirildi. Bu siz değilseniz hemen işlem yapın.",
+    icon: "sifre",
+    eyebrow: "Yönetim paneli güvenliği",
+    title: "Panel şifreniz değiştirildi",
+    lead: how === "reset" ? "Panel şifreniz e-postanıza gönderilen bağlantıyla yenilendi." : "Panel şifreniz hesap ayarlarından değiştirildi.",
+    paragraphs: [`Merhaba ${u.username},`, "Güvenliğiniz için diğer cihazlardaki panel oturumları kapatıldı ve hatırlanan cihazlar silindi."],
+    details: [["Hesap", u.username], ["Cihaz", device], ["Tarih", `${time} (TSİ)`]],
+    notice: "Bu değişikliği siz yapmadıysanız hemen panel şifresini sıfırlayın ve diğer yöneticilere haber verin.",
+  }),
+
+  test: (to, by) => ({
+    to,
+    subject: `${BRAND_NAME} deneme e-postası`,
+    preheader: "E-posta sistemi çalışıyor.",
+    icon: "deneme",
+    eyebrow: "Deneme",
+    title: "E-posta sistemi çalışıyor",
+    lead: "Bu e-posta, yönetim panelindeki deneme düğmesiyle gönderildi.",
+    details: [["Gönderen yönetici", by], ["Tarih", fmt(new Date())]],
+  }),
 };
+
+// Her e-postaya türünü ekle (gönderim kayıtlarında görünür)
+for (const [k, fn] of Object.entries(mails)) mails[k] = (...a) => { const r = fn(...a); return r && !r.kind ? { ...r, kind: k } : r; };
+module.exports = mails;

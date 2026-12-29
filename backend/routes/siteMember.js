@@ -114,6 +114,17 @@ router.post("/password", sensitiveLimiter, sm.requireMember, handle(async (req, 
   res.json({ success: true });
 }));
 
+// 2026-12-29 — e-posta adresi değiştirme
+router.post("/email", sensitiveLimiter, sm.requireMember, sm.requireVerified, handle(async (req, res) => {
+  const masked = await sm.startEmailChange(req.member, req.body);
+  res.json({ success: true, email: masked });
+}));
+router.post("/email/confirm", codeLimiter, sm.requireMember, sm.requireVerified, handle(async (req, res) => {
+  const m = await sm.confirmEmailChange(req.member, req.body?.code, req.siteSessionId);
+  logger.info(`Site: üye e-posta adresini değiştirdi ${m.id}`);
+  res.json({ success: true, member: sm.publicMember(m) });
+}));
+
 router.post("/delete", sensitiveLimiter, sm.requireMember, handle(async (req, res) => {
   await sm.deleteAccount(req.member, req.body?.password);
   res.clearCookie(sm.COOKIE, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
