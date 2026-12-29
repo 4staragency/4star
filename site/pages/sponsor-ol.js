@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Check, CheckCircle2, MonitorPlay, Trophy, Globe, Megaphone } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, Field } from '../components/ui'
-import { serverGet, clientPost } from '../lib/api'
+import { serverGet, clientPost, contentFor } from '../lib/api'
 import { BUDGET_LABELS } from '../lib/labels'
 
 const WHY = [
@@ -35,7 +35,7 @@ export default function BecomeSponsor({ packages, options, content }) {
     setErrors(e); setMsg('')
     if (Object.keys(e).length) { setMsg('Eksik alanları doldurun.'); return }
     setBusy(true)
-    try { await clientPost('/applications', { ...f, type: 'SPONSOR', startedAt }); setDone(true); document.getElementById('basvuru')?.scrollIntoView({ behavior: 'smooth' }) } catch (x) { setErrors(x.data?.errors || {}); setMsg(x.message) }
+    try { await clientPost('/applications', { ...f, type: 'SPONSOR', elapsed: Date.now() - startedAt }); setDone(true); document.getElementById('basvuru')?.scrollIntoView({ behavior: 'smooth' }) } catch (x) { setErrors(x.data?.errors || {}); setMsg(x.message) }
     setBusy(false)
   }
 
@@ -145,7 +145,7 @@ export default function BecomeSponsor({ packages, options, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [s, o, c] = await Promise.all([serverGet('/sponsors'), serverGet('/form-options'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [s, o, c] = await Promise.all([serverGet('/sponsors'), serverGet('/form-options'), contentFor(res)])
   return { props: { packages: s.data?.packages || [], options: o.ok ? o.data : null, content: c.data?.content || null } }
 }

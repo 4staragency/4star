@@ -1,11 +1,11 @@
 import { Radio, ShieldCheck, Trophy, Users } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead } from '../components/ui'
-import { serverGet } from '../lib/api'
+import { contentFor } from '../lib/api'
 
 const VALUES = [
   { icon: ShieldCheck, title: 'Adil rekabet', text: 'Açık kurallar, hakem denetimi ve kesinleşen sonuçlar.' },
-  { icon: Radio, title: 'Profesyonel yayın', text: 'Kendi geliştirdiğimiz yayın motoruyla canlı puan tablosu ve sonuç ekranları.' },
+  { icon: Radio, title: 'Profesyonel yayın', text: 'Canlı puan tablosu, maç arası ve sonuç ekranlarıyla profesyonel yayın.' },
   { icon: Users, title: 'Takımlar önce', text: 'Her takımın kendi sayfası, kadrosu ve turnuva geçmişi.' },
   { icon: Trophy, title: 'Değer yaratan ödüller', text: 'Sponsorlarımızla birlikte büyüyen ödül havuzları.' },
 ]
@@ -41,7 +41,7 @@ export default function About({ content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const c = await serverGet('/content')
+export async function getServerSideProps({ res }) {
+  const c = await contentFor(res)
   return { props: { content: c.data?.content || null } }
 }

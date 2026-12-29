@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { X, ChevronLeft, ChevronRight, Play } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, Empty } from '../components/ui'
-import { serverGet } from '../lib/api'
+import { serverGet, contentFor } from '../lib/api'
 
 export default function Gallery({ items, content }) {
   const [filter, setFilter] = useState('')
@@ -60,7 +60,7 @@ export default function Gallery({ items, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [g, c] = await Promise.all([serverGet('/gallery'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [g, c] = await Promise.all([serverGet('/gallery'), contentFor(res)])
   return { props: { items: g.data?.items || [], content: c.data?.content || null } }
 }

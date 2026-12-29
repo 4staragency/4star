@@ -14,7 +14,7 @@ export default function Newsletter() {
     if (!consent) { setState({ busy: false, ok: '', err: 'Onay kutusunu işaretleyin' }); return }
     setState({ busy: true, ok: '', err: '' })
     try {
-      const r = await clientPost('/newsletter', { email, consent: true, startedAt: started.current, website2: e.target.website2?.value || '' })
+      const r = await clientPost('/newsletter', { email, consent: true, elapsed: Date.now() - started.current, website2: e.target.website2?.value || '' })
       setState({ busy: false, ok: r.message || 'Onay e-postası gönderildi', err: '' })
       setEmail('')
     } catch (x) { setState({ busy: false, ok: '', err: x.message }) }

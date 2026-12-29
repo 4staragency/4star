@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { MapPin, Trophy } from 'lucide-react'
 import Layout, { SocialLink } from '../../components/Layout'
 import { PageHead, TeamLogo, PlayerCard, VerifiedBadge } from '../../components/ui'
-import { serverGet } from '../../lib/api'
+import { serverGet, contentFor } from '../../lib/api'
 import { fmtDate } from '../../lib/labels'
 import ShareBar from '../../components/ShareBar'
 import { ogImage } from '../../lib/seo'
@@ -72,8 +72,8 @@ export default function TeamPage({ team, results, content }) {
   )
 }
 
-export async function getServerSideProps({ params }) {
-  const [t, c] = await Promise.all([serverGet(`/teams/${encodeURIComponent(params.slug)}`), serverGet('/content')])
+export async function getServerSideProps({ params, res }) {
+  const [t, c] = await Promise.all([serverGet(`/teams/${encodeURIComponent(params.slug)}`), contentFor(res)])
   if (!t.ok) return { notFound: true }
   return { props: { team: t.data.team, results: t.data.results || [], content: c.data?.content || null } }
 }

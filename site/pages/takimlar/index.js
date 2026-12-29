@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Search } from 'lucide-react'
 import Layout from '../../components/Layout'
 import { PageHead, TeamCard, Empty, VerifiedBadge } from '../../components/ui'
-import { serverGet } from '../../lib/api'
+import { serverGet, contentFor } from '../../lib/api'
 
 export default function Teams({ teams, content }) {
   const [q, setQ] = useState('')
@@ -48,7 +48,7 @@ export default function Teams({ teams, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [t, c] = await Promise.all([serverGet('/teams'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [t, c] = await Promise.all([serverGet('/teams'), contentFor(res)])
   return { props: { teams: t.data?.teams || [], content: c.data?.content || null } }
 }

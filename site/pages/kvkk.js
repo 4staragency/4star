@@ -1,5 +1,5 @@
 import LegalPage, { Ph } from '../components/Legal'
-import { serverGet } from '../lib/api'
+import { contentFor } from '../lib/api'
 
 export default function Kvkk({ content }) {
   const c = content || {}
@@ -20,7 +20,7 @@ export default function Kvkk({ content }) {
           <tr><td>Takım kaydı — oyuncular</td><td>Oyun içi ad, rol, isteğe bağlı fotoğraf</td><td>Başvuru onaylanırsa evet</td></tr>
           <tr><td>Takım kaydı — oyuncular</td><td>PUBG ID</td><td>Hayır</td></tr>
           <tr><td>Sponsor ve turnuva başvurusu</td><td>Ad soyad, e-posta, telefon, firma/kurum, unvan, web sitesi, bütçe aralığı, mesaj</td><td>Hayır</td></tr>
-          <tr><td>Tüm formlar</td><td>Onay zamanı ve metin sürümü; IP adresinizin geri döndürülemeyen özeti (IP adresinin kendisi saklanmaz)</td><td>Hayır</td></tr>
+          <tr><td>Tüm formlar</td><td>Onay zamanı ve metin sürümü; IP adresinizin sunucudaki gizli bir anahtarla alınmış, geri döndürülemeyen özeti (IP adresinin kendisi saklanmaz)</td><td>Hayır</td></tr>
         </tbody>
       </table>
 
@@ -38,10 +38,10 @@ export default function Kvkk({ content }) {
       <p>Verileriniz KVKK 5/2-c (bir sözleşmenin kurulması veya ifasıyla doğrudan ilgili olması: başvuru ve turnuva katılımı) ve 5/2-f (ilgili kişinin temel hak ve özgürlüklerine zarar vermemek kaydıyla veri sorumlusunun meşru menfaati: form güvenliği, organizasyon) hükümlerine dayanılarak, form aracılığıyla elektronik ortamda toplanır.</p>
 
       <h2>5. Kimlere aktarılır?</h2>
-      <p>Verileriniz satılmaz ve pazarlama amacıyla üçüncü kişilerle paylaşılmaz. Sitenin barındırıldığı hizmet sağlayıcı (<Ph value={null}>BARINDIRMA SAĞLAYICISI VE ÜLKESİ</Ph>) teknik olarak verilere erişebilir. Yasal zorunluluk hâlinde yetkili kamu kurumlarıyla paylaşılabilir. Onaylanan takımların herkese açık bilgileri (2. maddede &ldquo;evet&rdquo; olanlar) sitede ve canlı yayında herkes tarafından görülebilir.</p>
+      <p>Verileriniz satılmaz ve pazarlama amacıyla üçüncü kişilerle paylaşılmaz. Sitenin barındırıldığı hizmet sağlayıcı (<Ph value={c.hostingProvider}>BARINDIRMA SAĞLAYICISI VE ÜLKESİ</Ph>) teknik olarak verilere erişebilir. Yasal zorunluluk hâlinde yetkili kamu kurumlarıyla paylaşılabilir. Onaylanan takımların herkese açık bilgileri (2. maddede &ldquo;evet&rdquo; olanlar) sitede ve canlı yayında herkes tarafından görülebilir.</p>
 
       <h2>6. Ne kadar süre saklanır?</h2>
-      <p>Hesap bilgileri hesabınız açık kaldığı sürece saklanır; hesabınızı &ldquo;Hesabım&rdquo; sayfasından istediğiniz an silebilirsiniz. Başvuru verileri, başvurunun sonuçlanmasından itibaren <Ph value={null}>SAKLAMA SÜRESİ</Ph> boyunca saklanır, sonra silinir ya da anonim hâle getirilir. Takımın yayından kaldırılmasını istediğinizde herkese açık bilgiler sitede gizlenir.</p>
+      <p>Hesap bilgileri hesabınız açık kaldığı sürece saklanır; hesabınızı &ldquo;Hesabım&rdquo; sayfasından istediğiniz an silebilirsiniz. Başvuru verileri, başvurunun sonuçlanmasından itibaren <Ph value={c.retentionPeriod}>SAKLAMA SÜRESİ</Ph> boyunca saklanır, sonra silinir ya da anonim hâle getirilir. Takımın yayından kaldırılmasını istediğinizde herkese açık bilgiler sitede gizlenir.</p>
 
       <h2>7. Haklarınız</h2>
       <p>KVKK 11. maddesi uyarınca; verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, KVKK 7. maddesindeki şartlar çerçevesinde silinmesini veya yok edilmesini isteme, bu işlemlerin aktarılan kişilere bildirilmesini isteme, otomatik sistemlerle analiz sonucu aleyhinize bir sonuç çıkmasına itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğramanız hâlinde zararın giderilmesini talep etme haklarına sahipsiniz.</p>
@@ -50,7 +50,7 @@ export default function Kvkk({ content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const c = await serverGet('/content')
+export async function getServerSideProps({ res }) {
+  const c = await contentFor(res)
   return { props: { content: c.data?.content || null } }
 }

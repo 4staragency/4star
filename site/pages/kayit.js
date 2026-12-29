@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { Check, Plus, Trash2, ShieldCheck } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, Field, ImageInput } from '../components/ui'
-import { serverGet, clientPost } from '../lib/api'
+import { serverGet, clientPost, contentFor } from '../lib/api'
 import { ROLE_LABELS, SOCIAL_LABELS } from '../lib/labels'
 import { useAuth } from '../lib/auth'
 
 const newPlayer = (i) => ({ nickname: '', pubgId: '', role: i === 0 ? 'IGL' : '', photoUrl: null, isSubstitute: false })
 const SOCIAL_KEYS = ['instagram', 'youtube', 'tiktok', 'discord']
+const DRAFT_KEY = '4star-kayit-taslak'
 
 export default function Register({ options, content }) {
   const min = options?.minPlayers || 4
@@ -22,6 +23,22 @@ export default function Register({ options, content }) {
   const [done, setDone] = useState(null)
   const { member, ready, setMember } = useAuth()
   useEffect(() => { setStartedAt(Date.now()) }, [])
+  // 2026-12-29 — taslak: oturum düşerse ya da sayfa yenilenirse yazılanlar bu sekmede saklanır, girişten dönünce geri gelir.
+  // Onay kutuları taslaktan geri yüklenmez (her gönderimde yeniden işaretlenir).
+  useEffect(() => {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
+      if (d?.f) setF((s) => ({ ...s, ...d.f, consent: false, adult: false, website2: '' }))
+      if (Array.isArray(d?.players) && d.players.length) setPlayers(d.players.slice(0, max))
+    } catch { /* bozuk taslak yok sayılır */ }
+  }, [max])
+  useEffect(() => {
+    if (done) { try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* özel mod */ } return undefined }
+    const t = setTimeout(() => {
+      try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ f: { ...f, consent: false, adult: false, website2: '' }, players })) } catch { /* özel mod */ }
+    }, 400)
+    return () => clearTimeout(t)
+  }, [f, players, done])
   // Kaptan alanları hesaptan dolar (boşsa); üye isterse değiştirebilir
   useEffect(() => {
     if (!member) return
@@ -60,7 +77,7 @@ export default function Register({ options, content }) {
     setBusy(true)
     try {
       const list = players.filter((p) => p.nickname.trim())
-      const r = await clientPost('/teams/register', { ...f, tag: f.tag.trim(), players: list, startedAt })
+      const r = await clientPost('/teams/register', { ...f, tag: f.tag.trim(), players: list, elapsed: Date.now() - startedAt })
       setDone(r.team || { name: f.name })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (x) {
@@ -131,7 +148,7 @@ export default function Register({ options, content }) {
   }
 
   return (
-    <Layout pageKey="kayit" title="Takım kaydı" description="4STAR turnuvaları için takımını ve oyuncularını kaydet." content={content}>
+    <Layout pageKey="kayit" title="Takım kaydı" description="Takımını ve oyuncularını 4STAR'a kaydet; onaylanınca takım sayfan yayına çıkar." content={content}>
       <PageHead pageKey="kayit" content={content} kicker="Başvuru" title={<>Takımını <span className="gold-text">kaydet</span></>} lead={`Takım bilgilerini, kaptanın iletişim bilgilerini ve ${min}-${max} oyuncuyu gir. Başvurun incelenip onaylanınca takım sayfan açılır.`} />
       <section className="section-tight">
         <div className="wrap">
@@ -210,7 +227,7 @@ function scrollToError() {
   setTimeout(() => { document.querySelector('.bad, .alert')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, 50)
 }
 
-export async function getServerSideProps() {
-  const [o, c] = await Promise.all([serverGet('/form-options'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [o, c] = await Promise.all([serverGet('/form-options'), contentFor(res)])
   return { props: { options: o.ok ? o.data : null, content: c.data?.content || null } }
 }

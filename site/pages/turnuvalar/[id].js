@@ -4,7 +4,7 @@ import { CalendarDays, Gift, Users, Radio, Trophy, Crosshair } from 'lucide-reac
 import Layout from '../../components/Layout'
 import { Empty } from '../../components/ui'
 import ShareBar from '../../components/ShareBar'
-import { serverGet, clientGet } from '../../lib/api'
+import { serverGet, clientGet, contentFor } from '../../lib/api'
 import { TOURNAMENT_STATUS, MATCH_STATUS, fmtDate } from '../../lib/labels'
 import { SITE_NAME, SITE_URL, abs, ogImage, embedUrl } from '../../lib/seo'
 
@@ -156,7 +156,7 @@ export default function TournamentPage({ initial, initialLive, content }) {
                   <span className="dim" style={{ fontSize: '0.8rem', letterSpacing: '0.14em', textTransform: 'uppercase' }}>{m.dayLabel || 'Maç'}</span>
                   <h3>Maç {m.matchNo}</h3>
                   <span className="muted">{m.mapName || 'Harita belirlenecek'}{m.scheduledAt ? ` · ${new Date(m.scheduledAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</span>
-                  <span className={`badge${m.status === 'LIVE' ? ' badge-live' : m.status === 'FINALIZED' ? '' : ' badge-navy'}`} style={{ width: 'fit-content' }}>{MATCH_STATUS[m.status] || 'Planlandı'}</span>
+                  <span className={`badge${m.status === 'LIVE' || m.status === 'PAUSED' ? ' badge-live' : m.status === 'FINALIZED' ? '' : m.status === 'CANCELLED' ? ' badge-dim' : ' badge-navy'}`} style={{ width: 'fit-content' }}>{MATCH_STATUS[m.status] || 'Bilgi yok'}</span>
                 </div>
               ))}
             </div>
@@ -167,9 +167,9 @@ export default function TournamentPage({ initial, initialLive, content }) {
   )
 }
 
-export async function getServerSideProps({ params }) {
+export async function getServerSideProps({ params, res }) {
   const id = encodeURIComponent(params.id)
-  const [t, l, c] = await Promise.all([serverGet(`/tournaments/${id}`), serverGet(`/tournaments/${id}/live`), serverGet('/content')])
+  const [t, l, c] = await Promise.all([serverGet(`/tournaments/${id}`), serverGet(`/tournaments/${id}/live`), contentFor(res)])
   if (!t.ok) return { notFound: true }
   return { props: { initial: t.data, initialLive: l.ok ? l.data : null, content: c.data?.content || null } }
 }

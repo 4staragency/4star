@@ -15,7 +15,7 @@ const limiter = (windowMs, max, message, extra = {}) => rateLimit({
   windowMs, max, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => ipKeyGenerator(req.ip),
   message: { success: false, message }, ...extra,
 });
-const readLimiter = limiter(60 * 1000, 240, "Çok sık istek. Biraz bekleyin.");
+const readLimiter = limiter(60 * 1000, 240, "Çok sık istek. Biraz bekleyin.", { skip: site.isInternalSsr });
 const subscribeLimiter = limiter(60 * 60 * 1000, 5, "Bu bağlantıdan çok fazla abonelik isteği geldi. 1 saat sonra tekrar deneyin.");
 const handle = (fn) => async (req, res) => {
   try { await fn(req, res); } catch (e) {
@@ -26,7 +26,7 @@ const handle = (fn) => async (req, res) => {
   }
 };
 const sha = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
-const isBot = (b) => !!(b && (b.website2 || (Number(b.startedAt) && Date.now() - Number(b.startedAt) < 2000)));
+const isBot = (b) => site.isBot(b, 2000);
 const LIVE_STATUSES = ["LIVE", "PAUSED"];
 const DONE_STATUSES = ["FINALIZED", "ENDED", "REVIEW", "FINALIZING"];
 
@@ -178,7 +178,7 @@ router.get("/discord", readLimiter, handle(async (req, res) => {
 
 // ── Haber bülteni (çift onaylı) ──────────────────────────────────────────
 const cleanEmail = (v) => { const e = site.str(v, 120).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) ? e : ""; };
-router.post("/newsletter", subscribeLimiter, handle(async (req, res) => {
+router.post("/newsletter", site.blockInMaintenance, subscribeLimiter, handle(async (req, res) => {
   const ok = { success: true, message: "Onay e-postası gönderildi. Aboneliğiniz e-postadaki bağlantıya tıkladığınızda başlar." };
   if (isBot(req.body)) return res.json(ok);
   const c = await site.getContent();

@@ -1,7 +1,7 @@
 import { Mail, Phone, MapPin } from 'lucide-react'
 import Layout, { SocialLink } from '../components/Layout'
 import { PageHead, Empty } from '../components/ui'
-import { serverGet } from '../lib/api'
+import { contentFor } from '../lib/api'
 
 export default function Contact({ content }) {
   const c = content || {}
@@ -34,7 +34,7 @@ export default function Contact({ content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const c = await serverGet('/content')
+export async function getServerSideProps({ res }) {
+  const c = await contentFor(res)
   return { props: { content: c.data?.content || null } }
 }

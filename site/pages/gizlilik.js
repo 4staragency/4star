@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import LegalPage, { Ph } from '../components/Legal'
-import { serverGet } from '../lib/api'
+import { contentFor } from '../lib/api'
 
 export default function Privacy({ content }) {
   const c = content || {}
@@ -21,7 +21,7 @@ export default function Privacy({ content }) {
       <ul>
         <li>Yüklenen görseller dosya türü ve güvenlik taramasından geçer; yalnız PNG, JPG ve WEBP kabul edilir.</li>
         <li>Formlar otomatik ve sahte başvurulara karşı korunur; aynı bağlantıdan kısa sürede çok sayıda başvuru kabul edilmez.</li>
-        <li>IP adresiniz saklanmaz; yalnız kötüye kullanımı ayırt etmek için geri döndürülemeyen bir özeti tutulur.</li>
+        <li>IP adresiniz saklanmaz; yalnız kötüye kullanımı ayırt etmek için gizli bir anahtarla alınmış, geri döndürülemeyen bir özeti tutulur.</li>
         <li>Başvuru bilgilerine yalnız şirket sahibi ve yönetici yetkisindeki ekip erişebilir; yapılan her değişiklik kayıt altına alınır.</li>
       </ul>
 
@@ -34,7 +34,7 @@ export default function Privacy({ content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const c = await serverGet('/content')
+export async function getServerSideProps({ res }) {
+  const c = await contentFor(res)
   return { props: { content: c.data?.content || null } }
 }

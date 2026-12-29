@@ -30,7 +30,34 @@ const url = (v) => {
   if (!u) return "";
   try { const x = new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`); return ["http:", "https:"].includes(x.protocol) ? x.toString() : ""; } catch { return ""; }
 };
-const ipHash = (ip) => crypto.createHash("sha256").update(`4wos-site|${String(ip || "")}`).digest("hex").slice(0, 32);
+// 2026-12-29 — IP özeti sunucudaki gizli anahtarla (HMAC) alınır: anahtar bilinmeden IP geri bulunamaz.
+const IP_SECRET = process.env.IP_HASH_SECRET || process.env.JWT_SECRET || "";
+const ipHash = (ip) => crypto.createHmac("sha256", `4star-ip|${IP_SECRET}`).update(String(ip || "")).digest("hex").slice(0, 32);
+
+// 2026-12-29 — bot süzgeci: formun doldurulma süresi tarayıcıda ölçülür (elapsed, ms). Telefon saati ileri/geri
+// olsa da doğru çalışır. Eski istemciler için startedAt da okunur; saat farkından eksi çıkarsa bot sayılmaz.
+function isBot(b, minMs = 3000) {
+  if (!b) return false;
+  if (b.website2) return true;
+  let el = null;
+  if (b.elapsed !== undefined && Number.isFinite(Number(b.elapsed))) el = Number(b.elapsed);
+  else if (Number(b.startedAt)) el = Date.now() - Number(b.startedAt);
+  return el !== null && el >= 0 && el < minMs;
+}
+
+// 2026-12-29 — sitenin sunucu tarafı (Next getServerSideProps) API'ye doğrudan 127.0.0.1'den, X-Forwarded-For
+// olmadan bağlanır. Bu istekler tüm ziyaretçilerin ortak trafiğidir; kişi başı okuma sınırına sayılmaz.
+// Tarayıcıdan gelen her istek Nginx → Next üzerinden X-Forwarded-For ile gelir ve sınıra tabidir.
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const isInternalSsr = (req) => !req.headers["x-forwarded-for"] && !req.headers["x-real-ip"] && LOOPBACK.has(req.socket?.remoteAddress);
+
+// 2026-12-29 — bakım modunda yeni kayıt/başvuru/yükleme alınmaz
+async function blockInMaintenance(req, res, next) {
+  try {
+    if ((await getContent()).maintenanceMode) return res.status(503).json({ success: false, message: "Site şu an bakımda. Lütfen biraz sonra tekrar deneyin.", maintenance: true });
+    next();
+  } catch (e) { next(e); }
+}
 
 const slugify = (s) => String(s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "kayit";
@@ -200,7 +227,7 @@ const publicSponsor = (s) => ({ id: s.id, slug: s.slug, name: s.name, tier: s.ti
 const BUDGETS = ["0-25K", "25K-50K", "50K-100K", "100K-250K", "250K+", "BELIRSIZ"];
 const SPONSOR_SECTORS = ["Teknoloji", "Oyun ve donanım", "Telekom", "Gıda ve içecek", "Enerji içeceği", "Giyim", "Finans", "Otomotiv", "Eğitim", "Diğer"];
 const TOURNAMENT_FORMATS = ["Tek gün", "Haftalık lig", "Sezon / lig", "Elemeli + final", "Diğer"];
-const TOURNAMENT_NEEDS = ["Canlı yayın (4STAR yayın motoru)", "Yorumcu", "Sponsor bulma", "Organizasyon ve hakem", "Ödül dağıtımı", "Sosyal medya tanıtımı"];
+const TOURNAMENT_NEEDS = ["Canlı yayın ve puan tablosu", "Yorumcu", "Sponsor bulma", "Organizasyon ve hakem", "Ödül dağıtımı", "Sosyal medya tanıtımı"];
 
 function cleanApplication(body) {
   const b = body || {};
@@ -252,10 +279,10 @@ const adminApplication = (a) => ({ ...a, data: parseJson(a.dataJson, {}), dataJs
 const DEFAULT_CONTENT = {
   heroKicker: "PUBG Mobile e-spor organizasyonu",
   heroTitle: "Sahne senin. Yıldız sen ol.",
-  heroText: "4STAR turnuvaları, profesyonel canlı yayın ve sponsorlu ödüllerle takımları sahneye taşıyor. Takımını kaydet, turnuvalara katıl, adını duyur.",
+  heroText: "4STAR turnuvaları, profesyonel canlı yayın ve sponsorlu ödüllerle takımları sahneye taşıyor. Takımını kaydet, 4STAR organizasyonu altında sahneye çık.",
   announcement: "",
   aboutTitle: "4STAR kimdir?",
-  aboutText: "4STAR, PUBG Mobile odaklı turnuvalar düzenleyen ve kendi yayın motoruyla bu turnuvaları canlı yayınlayan bir e-spor organizasyonudur. Amacımız takımlara düzenli, adil ve profesyonel bir rekabet sahnesi; sponsorlara ise markalarını doğru kitleye ulaştıran bir sahne sağlamaktır.",
+  aboutText: "4STAR, PUBG Mobile odaklı turnuvalar düzenleyen ve bu turnuvaları profesyonel canlı yayınla sunan bir e-spor organizasyonudur. Amacımız takımlara düzenli, adil ve profesyonel bir rekabet sahnesi; sponsorlara ise markalarını doğru kitleye ulaştıran bir sahne sağlamaktır.",
   contactEmail: "",
   contactPhone: "",
   contactAddress: "",
@@ -291,6 +318,8 @@ const DEFAULT_CONTENT = {
   announcementUrl: "",
   announcementUntil: "",
   maintenanceMode: false,
+  hostingProvider: "", // KVKK: barındırma sağlayıcısı ve ülkesi (panelden)
+  retentionPeriod: "", // KVKK: başvuru verisi saklama süresi (panelden)
   maintenanceText: "",
   legalTexts: {}, // { kvkk, gizlilik, cerez } — doluysa sitedeki taslak metnin yerine geçer
   aboutValues: [], // [{ title, text }] — boşsa varsayılan değerler
@@ -363,7 +392,7 @@ function cleanContent(b) {
   if (b.homeSections !== undefined && b.homeSections && typeof b.homeSections === "object") {
     c.homeSections = Object.fromEntries(HOME_SECTIONS.map((k) => [k, b.homeSections[k] !== false]));
   }
-  S("heroCtaLabel", 30); S("ctaTitle", 70); T("ctaText", 200); S("ctaLabel", 30); T("footerTagline", 200); T("maintenanceText", 500);
+  S("heroCtaLabel", 30); S("ctaTitle", 70); T("ctaText", 200); S("ctaLabel", 30); T("footerTagline", 200); T("maintenanceText", 500); S("hostingProvider", 120); S("retentionPeriod", 80);
   if (b.announcementUrl !== undefined) { const u = str(b.announcementUrl, 200); c.announcementUrl = /^\/(?!\/)[\w\-/?=&#.%]*$/.test(u) || /^https:\/\/[^\s]+$/i.test(u) ? u : ""; }
   if (b.announcementUntil !== undefined) { const d = b.announcementUntil ? new Date(b.announcementUntil) : null; c.announcementUntil = d && !isNaN(d) ? d.toISOString() : ""; }
   if (b.maintenanceMode !== undefined) c.maintenanceMode = !!b.maintenanceMode;
@@ -401,7 +430,7 @@ function publicContent(c) {
 module.exports = {
   SiteError, CONSENT_VERSION, TEAM_STATUSES, APP_STATUSES, APP_TYPES, SPONSOR_TIERS, PLAYER_ROLES, SOCIALS, MIN_PLAYERS, MAX_PLAYERS,
   BUDGETS, SPONSOR_SECTORS, TOURNAMENT_FORMATS, TOURNAMENT_NEEDS,
-  str, text, img, ipHash, uniqueSlug, parseJson,
+  str, text, img, ipHash, isBot, isInternalSsr, blockInMaintenance, uniqueSlug, parseJson,
   cleanTeamInput, publicTeam, adminTeam, createTeam, updateTeam,
   cleanSponsorInput, publicSponsor, cleanApplication, adminApplication,
   getContent, saveContent, publicContent, DEFAULT_CONTENT, slugify, streamUrl,

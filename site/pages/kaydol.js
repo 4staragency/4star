@@ -34,7 +34,7 @@ export default function SignUp() {
     if (Object.keys(er).length) return
     setBusy(true)
     try {
-      const r = await clientPost('/hesap/register', { ...f, startedAt })
+      const r = await clientPost('/hesap/register', { ...f, elapsed: Date.now() - startedAt })
       setMember(r.member)
       router.replace(next)
     } catch (x) { setErrors(x.data?.errors || {}); setMsg(x.message); setBusy(false) }

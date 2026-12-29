@@ -1,7 +1,7 @@
 import Layout from '../../components/Layout'
 import { PageHead, Empty } from '../../components/ui'
 import TournamentCard from '../../components/TournamentCard'
-import { serverGet } from '../../lib/api'
+import { serverGet, contentFor } from '../../lib/api'
 
 export default function Tournaments({ tournaments, content }) {
   const live = tournaments.filter((t) => t.status === 'ONGOING')
@@ -15,7 +15,7 @@ export default function Tournaments({ tournaments, content }) {
   ) : null)
   return (
     <Layout pageKey="turnuvalar" title="Turnuvalar" description="4STAR turnuvaları, maç programı ve sonuçları." content={content}>
-      <PageHead pageKey="turnuvalar" content={content} kicker="Sahne" title="Turnuvalar" lead="Devam eden, yaklaşan ve tamamlanan 4STAR turnuvaları. Sonuçlar canlı yayın motorumuzdan doğrudan gelir." />
+      <PageHead pageKey="turnuvalar" content={content} kicker="Sahne" title="Turnuvalar" lead="Devam eden, yaklaşan ve tamamlanan 4STAR turnuvaları. Sonuçlar canlı yayın sisteminden otomatik güncellenir." />
       <section className="section-tight">
         <div className="wrap">
           {tournaments.length ? (
@@ -31,7 +31,7 @@ export default function Tournaments({ tournaments, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [t, c] = await Promise.all([serverGet('/tournaments'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [t, c] = await Promise.all([serverGet('/tournaments'), contentFor(res)])
   return { props: { tournaments: t.data?.tournaments || [], content: c.data?.content || null } }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Layout from '../components/Layout'
 import { PageHead, PlayerCard, Empty } from '../components/ui'
-import { serverGet } from '../lib/api'
+import { serverGet, contentFor } from '../lib/api'
 import { ROLE_LABELS } from '../lib/labels'
 
 export default function Players({ players, content }) {
@@ -31,7 +31,7 @@ export default function Players({ players, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [p, c] = await Promise.all([serverGet('/players'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [p, c] = await Promise.all([serverGet('/players'), contentFor(res)])
   return { props: { players: p.data?.players || [], content: c.data?.content || null } }
 }

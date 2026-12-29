@@ -3,12 +3,12 @@ import Link from 'next/link'
 import { Check, ClipboardList, Radio, Mic2, Award } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, Field } from '../components/ui'
-import { serverGet, clientPost } from '../lib/api'
+import { serverGet, clientPost, contentFor } from '../lib/api'
 import { BUDGET_LABELS } from '../lib/labels'
 
 const STEPS = [
   { icon: ClipboardList, title: 'Planlama', text: 'Format, takım sayısı, puanlama ve takvimi birlikte belirleriz.' },
-  { icon: Radio, title: 'Canlı yayın', text: 'Kendi yayın motorumuzla canlı puan tablosu, kill akışı ve sonuç ekranları.' },
+  { icon: Radio, title: 'Canlı yayın', text: 'Canlı puan tablosu, eleme akışı ve sonuç ekranlarıyla profesyonel yayın.' },
   { icon: Mic2, title: 'Yorumcu ve hakem', text: 'Maçları yöneten hakemler ve yayını anlatan yorumcular.' },
   { icon: Award, title: 'Sonuç ve ödül', text: 'Kesinleşen sonuçlar, şampiyon ekranı ve ödül dağıtımı.' },
 ]
@@ -36,7 +36,7 @@ export default function OrganizeTournament({ options, content }) {
     setErrors(e); setMsg('')
     if (Object.keys(e).length) { setMsg('Eksik alanları doldurun.'); return }
     setBusy(true)
-    try { await clientPost('/applications', { ...f, type: 'TOURNAMENT', startedAt }); setDone(true); window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (x) { setErrors(x.data?.errors || {}); setMsg(x.message) }
+    try { await clientPost('/applications', { ...f, type: 'TOURNAMENT', elapsed: Date.now() - startedAt }); setDone(true); window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (x) { setErrors(x.data?.errors || {}); setMsg(x.message) }
     setBusy(false)
   }
 
@@ -115,7 +115,7 @@ export default function OrganizeTournament({ options, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [o, c] = await Promise.all([serverGet('/form-options'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [o, c] = await Promise.all([serverGet('/form-options'), contentFor(res)])
   return { props: { options: o.ok ? o.data : null, content: c.data?.content || null } }
 }

@@ -37,10 +37,12 @@ export default function Layout({ title, description, content, image, jsonLd, noi
   // İçerik verilmeyen sayfalar (giriş, hesap, yasal metinler) alt bilgi için içeriği tarayıcıda alır
   useEffect(() => {
     if (content) return
-    clientGet('/content').then((r) => setFetched(r.content || null)).catch(() => {})
+    clientGet('/content').then((r) => setFetched(r.content || {})).catch(() => setFetched({}))
   }, [content])
   const nextQ = ['/', '/giris', '/kaydol', '/hesabim', '/sifremi-unuttum', '/sifre-sifirla', '/bulten'].includes(router.pathname) ? '' : `?next=${encodeURIComponent(router.asPath)}`
   const c = content || fetched || {}
+  // 2026-12-29 — içerik verilmeyen sayfalarda bakım modu bilinmeden gövde gösterilmez (bakımda form bir an görünmesin)
+  const contentPending = !content && !fetched
   const isOn = (n) => (n.exact ? router.pathname === n.href : router.pathname.startsWith(n.href))
   useEffect(() => { setOpen(false) }, [router.asPath])
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; return () => { document.body.style.overflow = '' } }, [open])
@@ -48,7 +50,7 @@ export default function Layout({ title, description, content, image, jsonLd, noi
 
   const fullTitle = title ? `${title} | ${SITE_NAME}` : `${SITE_NAME} | PUBG Mobile e-spor organizasyonu`
   const seo = (pageKey && c.pageTexts?.[pageKey]?.seo) || ''
-  const desc = seo || description || 'Takımını kaydet, 4STAR turnuvalarına katıl. Canlı sonuçlar, maç takvimi, takımlar, haberler ve sponsorlar.'
+  const desc = seo || description || '4STAR PUBG Mobile e-spor organizasyonu: resmi takımlar, turnuva sonuçları, maç takvimi, haberler ve sponsorluk.'
   const path = router.asPath.split('#')[0].split('?')[0]
   const img = abs(image || ogImage({ title: title || 'Sahne senin. Yıldız sen ol.', sub: title ? null : 'PUBG Mobile e-spor organizasyonu' }))
   const socials = Object.entries(c.socials || {}).filter(([, v]) => v)
@@ -118,7 +120,7 @@ export default function Layout({ title, description, content, image, jsonLd, noi
         </div>
       </nav>
 
-      <main key={path} className="page-enter">{c.maintenanceMode ? <Maintenance text={c.maintenanceText} /> : children}</main>
+      <main key={path} className="page-enter">{c.maintenanceMode ? <Maintenance text={c.maintenanceText} /> : contentPending ? <section className="section" aria-busy="true" style={{ minHeight: '60vh' }} /> : children}</main>
 
       <footer className="footer">
         <div className="wrap">

@@ -71,7 +71,7 @@ export function OverviewTab({ go, onChange }) {
   ]
   const toggleMaint = async () => {
     const on = !d.maintenance
-    if (on && !window.confirm('Bakım modu açılsın mı? Site ziyaretçilere yalnız bakım bilgisini gösterir.')) return
+    if (on && !window.confirm('Bakım modu açılsın mı? Site ziyaretçilere yalnız bakım bilgisini gösterir; yeni üyelik ve başvuru alınmaz.')) return
     try { await api.put('/site-admin/content', { maintenanceMode: on }); toast.success(on ? 'Bakım modu açıldı' : 'Site yeniden açıldı'); load(); onChange?.() } catch (e) { toast.error(errMsg(e)) }
   }
   const quick = [

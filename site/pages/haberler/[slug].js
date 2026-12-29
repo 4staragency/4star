@@ -2,7 +2,7 @@ import Link from 'next/link'
 import Layout from '../../components/Layout'
 import NewsCard, { NewsBody } from '../../components/NewsCard'
 import ShareBar from '../../components/ShareBar'
-import { serverGet } from '../../lib/api'
+import { serverGet, contentFor } from '../../lib/api'
 import { fmtDate } from '../../lib/labels'
 import { SITE_NAME, SITE_URL, abs, ogImage } from '../../lib/seo'
 
@@ -41,8 +41,8 @@ export default function NewsPage({ news: n, more, content }) {
   )
 }
 
-export async function getServerSideProps({ params }) {
-  const [n, c] = await Promise.all([serverGet(`/news/${encodeURIComponent(params.slug)}`), serverGet('/content')])
+export async function getServerSideProps({ params, res }) {
+  const [n, c] = await Promise.all([serverGet(`/news/${encodeURIComponent(params.slug)}`), contentFor(res)])
   if (!n.ok) return { notFound: true }
   return { props: { news: n.data.news, more: n.data.more || [], content: c.data?.content || null } }
 }

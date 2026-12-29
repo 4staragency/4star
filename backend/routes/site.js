@@ -1,6 +1,8 @@
 // 4WOS herkese açık site uçları (2026-12-27) — girişsiz. Kurallar lib/site.js.
 // Okuma: ana sayfa, takımlar, oyuncular, sponsorlar, turnuvalar. Yazma: takım kaydı, başvuru, görsel.
 // Kişisel alanlar (telefon, e-posta, PUBG ID, Discord) burada ASLA dönmez.
+const fs = require("fs");
+const path = require("path");
 const express = require("express");
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 const prisma = require("../lib/prisma");
@@ -14,12 +16,12 @@ const r7 = require("../lib/r7Client");
 const router = express.Router();
 
 // skipFailed: hatalı doldurulup reddedilen form denemesi sayılmaz (yalnız kaydedilen başvuru sayılır)
-const limiter = (windowMs, max, message, skipFailed = false) => rateLimit({
-  windowMs, max, standardHeaders: true, legacyHeaders: false, skipFailedRequests: skipFailed,
+const limiter = (windowMs, max, message, skipFailed = false, skip) => rateLimit({
+  windowMs, max, standardHeaders: true, legacyHeaders: false, skipFailedRequests: skipFailed, ...(skip ? { skip } : {}),
   keyGenerator: (req) => ipKeyGenerator(req.ip),
   message: { success: false, message },
 });
-const readLimiter = limiter(60 * 1000, 240, "Çok sık istek. Biraz bekleyin.");
+const readLimiter = limiter(60 * 1000, 240, "Çok sık istek. Biraz bekleyin.", false, site.isInternalSsr);
 const TOO_MANY = "Bu bağlantıdan çok fazla başvuru gönderildi. 1 saat sonra tekrar deneyin.";
 const teamSubmitLimiter = limiter(60 * 60 * 1000, 5, TOO_MANY, true);
 const appSubmitLimiter = limiter(60 * 60 * 1000, 5, TOO_MANY, true);
@@ -33,9 +35,9 @@ const handle = (fn) => async (req, res) => {
   }
 };
 
-// Bot süzgeci: gizli alan doluysa ya da form 3 saniyeden kısa sürede gönderildiyse
+// Bot süzgeci (lib/site.js isBot): gizli alan doluysa ya da form 3 saniyeden kısa sürede doldurulduysa
 // sessizce "alındı" denir, hiçbir şey kaydedilmez.
-const isBot = (b) => !!(b && (b.website2 || (Number(b.startedAt) && Date.now() - Number(b.startedAt) < 3000)));
+const isBot = (b) => site.isBot(b, 3000);
 
 const TOURNAMENT_SELECT = { id: true, name: true, slug: true, banner: true, description: true, prizePool: true, status: true, startDate: true, endDate: true, mode: true };
 const STATUS_ORDER = { ONGOING: 0, UPCOMING: 1, COMPLETED: 2, CANCELLED: 3 };
@@ -136,7 +138,8 @@ router.get("/tournaments", handle(async (req, res) => {
 router.get("/tournaments/:id", handle(async (req, res) => {
   const content = await site.getContent();
   const id = site.str(req.params.id, 64);
-  const tour = (content.tournamentIds || []).includes(id) ? await prisma.tournament.findFirst({ where: { OR: [{ id }, { slug: id }] }, select: TOURNAMENT_SELECT }) : null;
+  const ids = content.tournamentIds || [];
+  const tour = ids.length ? await prisma.tournament.findFirst({ where: { id: { in: ids }, OR: [{ id }, { slug: id }] }, select: TOURNAMENT_SELECT }) : null;
   if (!tour) return res.status(404).json({ success: false, message: "Turnuva bulunamadı" });
   const rid = await r7IdOf(tour.id);
   const matches = rid ? (await r7.matches(rid)).slice(0, 60).map((m) => ({ matchNo: m.matchNo, mapName: m.mapName, status: m.status, scheduledAt: m.scheduledAt, dayLabel: m.dayLabel })) : [];
@@ -155,7 +158,7 @@ router.get("/form-options", handle(async (req, res) => {
 }));
 
 // ── Başvurular ───────────────────────────────────────────────────────────
-router.post("/teams/register", teamSubmitLimiter, requireMember, handle(async (req, res) => {
+router.post("/teams/register", site.blockInMaintenance, teamSubmitLimiter, requireMember, handle(async (req, res) => {
   if (isBot(req.body)) return res.status(201).json({ success: true });
   const content = await site.getContent();
   if (content.registrationOpen === false) return res.status(403).json({ success: false, message: "Takım kaydı şu an kapalı" });
@@ -164,7 +167,7 @@ router.post("/teams/register", teamSubmitLimiter, requireMember, handle(async (r
   res.status(201).json({ success: true, team: { name: t.name, status: t.status } });
 }));
 
-router.post("/applications", appSubmitLimiter, handle(async (req, res) => {
+router.post("/applications", site.blockInMaintenance, appSubmitLimiter, handle(async (req, res) => {
   if (isBot(req.body)) return res.status(201).json({ success: true });
   const clean = site.cleanApplication(req.body);
   const a = await prisma.siteApplication.create({ data: { ...clean, consentAt: new Date(), consentVersion: site.CONSENT_VERSION, ipHash: site.ipHash(req.ip) } });
@@ -172,12 +175,15 @@ router.post("/applications", appSubmitLimiter, handle(async (req, res) => {
   res.status(201).json({ success: true });
 }));
 
-router.post("/upload", uploadLimiter, requireMember, makeUpload(3 * 1024 * 1024).single("image"), handle(async (req, res) => {
+router.post("/upload", site.blockInMaintenance, uploadLimiter, requireMember, makeUpload(3 * 1024 * 1024).single("image"), handle(async (req, res) => {
   if (!req.file) return res.status(400).json({ success: false, message: "Dosya seçilmedi" });
   if (!checkMimeType(req.file.path, ["jpg", "png", "webp"])) { safeDelete(req.file.path); return res.status(400).json({ success: false, message: "Yalnız PNG, JPG ya da WEBP yüklenebilir" }); }
   const scan = await scanForMalware(req.file.path);
   if (scan.infected) { safeDelete(req.file.path); return res.status(400).json({ success: false, message: "Dosya güvenlik taramasından geçemedi" }); }
-  res.json({ success: true, url: `/uploads/images/${req.file.filename}` });
+  // 2026-12-29 — üye yüklemeleri "uye_" önekli: başvuruda kullanılmayanlar lib/uploadCleanup.js ile temizlenir
+  const name = `uye_${req.file.filename.replace(/^img_/, "")}`;
+  fs.renameSync(req.file.path, path.join(path.dirname(req.file.path), name));
+  res.json({ success: true, url: `/uploads/images/${name}` });
 }));
 
 module.exports = router;

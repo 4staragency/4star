@@ -1,5 +1,5 @@
 import LegalPage, { Ph } from '../components/Legal'
-import { serverGet } from '../lib/api'
+import { contentFor } from '../lib/api'
 
 // Analiz çerezleri yalnız panelde Google Analytics ölçüm kimliği girildiyse ve ziyaretçi onay verirse kullanılır.
 export default function Cookies({ content }) {
@@ -35,7 +35,7 @@ export default function Cookies({ content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const c = await serverGet('/content')
+export async function getServerSideProps({ res }) {
+  const c = await contentFor(res)
   return { props: { content: c.data?.content || null } }
 }

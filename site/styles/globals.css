@@ -788,3 +788,17 @@ h2 { font-size: clamp(1.45rem, 2.8vw, 2.2rem); }
 .socials a.social-kick:hover{background:#53FC18;color:#000;box-shadow:0 8px 22px rgba(83,252,24,.3)}
 .socials a.social-discord:hover{background:#5865F2;box-shadow:0 8px 22px rgba(88,101,242,.35)}
 .socials a.social-x:hover{background:#000;border-color:#444}
+
+/* 2026-12-29 — telefonda okunabilirlik: yazılar en az 12 px, bağlantılarda parmakla dokunulabilir alan (denetim) */
+@media (max-width: 640px) {
+  html .kicker { font-size: 12px; letter-spacing: 0.16em; }
+  html .btn-sm { font-size: 12px; min-height: 40px; }
+  html .hero-stats div span, html .team-card .tag, html .crumbs, html .footer-bottom { font-size: 12px; }
+  .footer-col { gap: 0; }
+  .footer-col a, .footer-col .linklike { display: block; padding: 10px 0; }
+  .footer-bottom a { display: inline-block; padding: 10px 0; }
+  .announce a { display: inline-block; padding: 6px 0; }
+  .crumbs a { display: inline-block; padding: 8px 0; }
+  html .announce, html .footer-col b, html .field .hint, html .player-card span { font-size: 12px; }
+  .player-card a { display: inline-block; padding: 6px 0; }
+}

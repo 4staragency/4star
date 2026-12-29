@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { CalendarPlus, MapPin, Radio } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, Empty } from '../components/ui'
-import { serverGet } from '../lib/api'
+import { serverGet, contentFor } from '../lib/api'
 
 const TZ = 'Europe/Istanbul'
 const dayKey = (d) => new Date(d).toLocaleDateString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })
@@ -56,7 +56,7 @@ export default function Calendar({ matches, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [m, c] = await Promise.all([serverGet('/calendar'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [m, c] = await Promise.all([serverGet('/calendar'), contentFor(res)])
   return { props: { matches: m.data?.matches || [], content: c.data?.content || null } }
 }

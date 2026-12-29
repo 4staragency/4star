@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import Layout from '../components/Layout'
 import { PageHead, SponsorLogo, CtaBand, Empty } from '../components/ui'
-import { serverGet } from '../lib/api'
+import { serverGet, contentFor } from '../lib/api'
 import { TIER_LABELS, TIER_ORDER } from '../lib/labels'
 
 export default function Sponsors({ sponsors, content }) {
@@ -34,7 +34,7 @@ export default function Sponsors({ sponsors, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [s, c] = await Promise.all([serverGet('/sponsors'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [s, c] = await Promise.all([serverGet('/sponsors'), contentFor(res)])
   return { props: { sponsors: s.data?.sponsors || [], content: c.data?.content || null } }
 }

@@ -681,7 +681,7 @@ export function ContentTab({ section: initialSection }) {
           </SpCard>
         </>}
 
-        {sec === 'legal' && (
+        {sec === 'legal' && (<>
           <SpCard title="Yasal metinler" desc="Hukuk danışmanınızın onayladığı metni buraya yapıştırın; sitedeki taslak metnin yerine geçer ve taslak uyarısı kalkar. Boş bırakılırsa taslak metin görünür. ## ile başlayan satır başlık, - ile başlayan satır madde olur.">
             <div className="sp-pills" style={{ marginBottom: 4 }}>
               {Object.entries(LEGAL_LABELS).map(([k, l]) => <button key={k} className={legal === k ? 'on' : ''} onClick={() => setLegal(k)}>{l}{c.legalTexts?.[k] ? ' •' : ''}</button>)}
@@ -689,10 +689,14 @@ export function ContentTab({ section: initialSection }) {
             <textarea className="input sp-mono" rows={18} value={c.legalTexts?.[legal] || ''} maxLength={40000} placeholder="Boş: sitedeki taslak metin kullanılır." onChange={(e) => set('legalTexts', { ...(c.legalTexts || {}), [legal]: e.target.value })} />
             <span className="wos-muted">{(c.legalTexts?.[legal] || '').length.toLocaleString('tr-TR')} / 40.000 karakter</span>
           </SpCard>
-        )}
+          <SpCard title="KVKK metnindeki bilgiler" desc="Sitedeki taslak KVKK metninde köşeli parantezle görünen iki boşluk. Hukuk danışmanınızla belirleyip yazın; boşsa sitede [yer tutucu] görünür.">
+            {T('hostingProvider', 'Barındırma sağlayıcısı ve ülkesi', false, 120, 'Sunucunun bulunduğu firma ve ülke', 'Örn. Firma adı, Türkiye')}
+            {T('retentionPeriod', 'Başvuru verilerinin saklama süresi', false, 80, 'Başvuru sonuçlandıktan sonra ne kadar saklanır', 'Örn. 2 yıl')}
+          </SpCard>
+        </>)}
 
         {sec === 'maintenance' && (
-          <SpCard title="Bakım modu" desc="Açıkken site ziyaretçilere yalnız bakım bilgisini gösterir. Panel ve başvuru verileri etkilenmez. Kaydet’e basınca uygulanır.">
+          <SpCard title="Bakım modu" desc="Açıkken site ziyaretçilere yalnız bakım bilgisini gösterir; yeni üyelik, takım ve sponsor başvurusu alınmaz. Panel ve kayıtlı veriler etkilenmez. Kaydet’e basınca uygulanır.">
             <SpSwitch on={!!c.maintenanceMode} onToggle={() => set('maintenanceMode', !c.maintenanceMode)} label="Bakım modu" danger hint={c.maintenanceMode ? 'Kaydedince site kapanır.' : 'Site açık.'} />
             {T('maintenanceText', 'Ziyaretçiye gösterilecek mesaj', 3, 500, null, 'Sitemizi yeniliyoruz. Çok yakında yeniden buradayız.')}
           </SpCard>

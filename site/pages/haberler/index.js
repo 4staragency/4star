@@ -1,7 +1,7 @@
 import Layout from '../../components/Layout'
 import { PageHead, Empty } from '../../components/ui'
 import NewsCard from '../../components/NewsCard'
-import { serverGet } from '../../lib/api'
+import { serverGet, contentFor } from '../../lib/api'
 
 export default function NewsList({ news, content }) {
   return (
@@ -16,7 +16,7 @@ export default function NewsList({ news, content }) {
   )
 }
 
-export async function getServerSideProps() {
-  const [n, c] = await Promise.all([serverGet('/news?limit=60'), serverGet('/content')])
+export async function getServerSideProps({ res }) {
+  const [n, c] = await Promise.all([serverGet('/news?limit=60'), contentFor(res)])
   return { props: { news: n.data?.news || [], content: c.data?.content || null } }
 }

@@ -23,7 +23,7 @@ const handle = (fn) => async (req, res) => {
     res.status(500).json({ success: false, message: "Sunucu hatası" });
   }
 };
-const isBot = (b) => !!(b && (b.website2 || (Number(b.startedAt) && Date.now() - Number(b.startedAt) < 3000)));
+const isBot = (b) => site.isBot(b, 3000);
 
 // Oturum yoksa 200 + member:null (tarayıcı konsolunda gereksiz hata olmasın)
 router.get("/me", handle(async (req, res) => {
@@ -32,7 +32,7 @@ router.get("/me", handle(async (req, res) => {
   res.json({ success: true, member: sm.publicMember(m) });
 }));
 
-router.post("/register", registerLimiter, handle(async (req, res) => {
+router.post("/register", site.blockInMaintenance, registerLimiter, handle(async (req, res) => {
   if (isBot(req.body)) return res.status(400).json({ success: false, message: "Kayıt tamamlanamadı, tekrar deneyin" });
   const m = await sm.register(req.body, req.ip);
   await sm.startSession(res, m.id);

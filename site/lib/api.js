@@ -11,6 +11,16 @@ export async function serverGet(path) {
   }
 }
 
+// 2026-12-29 — sayfa içeriği + bakım modunda arama motorlarına 503 "geçici olarak kapalı" (Retry-After)
+export async function contentFor(res) {
+  const r = await serverGet('/content')
+  maintStatus(res, r.data?.content)
+  return r
+}
+export function maintStatus(res, content) {
+  if (res && content?.maintenanceMode) { res.statusCode = 503; res.setHeader('Retry-After', '3600') }
+}
+
 export async function clientGet(path) {
   const r = await fetch(`/api/site${path}`, { headers: { accept: 'application/json' } })
   const d = await r.json().catch(() => ({}))

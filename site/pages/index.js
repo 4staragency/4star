@@ -5,7 +5,7 @@ import Layout, { DiscordIcon } from '../components/Layout'
 import { TeamCard, SponsorLogo, CtaBand } from '../components/ui'
 import TournamentCard from '../components/TournamentCard'
 import NewsCard from '../components/NewsCard'
-import { serverGet } from '../lib/api'
+import { serverGet, maintStatus } from '../lib/api'
 import { SITE_NAME, SITE_URL, abs } from '../lib/seo'
 
 export default function Home({ data, news, discord }) {
@@ -160,7 +160,8 @@ function HeroVideo({ src }) {
   )
 }
 
-export async function getServerSideProps() {
+export async function getServerSideProps({ res }) {
   const [r, n, d] = await Promise.all([serverGet('/home'), serverGet('/news?limit=3'), serverGet('/discord')])
+  maintStatus(res, r.data?.content)
   return { props: { data: r.ok ? r.data : null, news: n.data?.news || [], discord: d.data?.discord || null } }
 }
