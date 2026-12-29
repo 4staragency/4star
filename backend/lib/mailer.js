@@ -47,8 +47,8 @@ async function footerInfo() {
     const c = await require("./site").getContent();
     const order = Object.keys(SOCIAL_LABEL);
     const socials = Object.entries(c.socials || {}).filter(([k, v]) => SOCIAL_LABEL[k] && safeUrl(v)).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, v]) => ({ key: k, label: SOCIAL_LABEL[k], url: v }));
-    return { contactEmail: c.contactEmail || "", socials };
-  } catch { return { contactEmail: "", socials: [] }; }
+    return { contactEmail: c.contactEmail || "", companyName: c.companyName || "", socials };
+  } catch { return { contactEmail: "", companyName: "", socials: [] }; }
 }
 
 const para = (p) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${esc(p).replace(/\n/g, "<br>")}</p>`;
@@ -98,8 +98,17 @@ function layout(o, info) {
   const site = siteUrl();
   const year = new Date().getFullYear();
   // Sosyal medya: altın simgeler (site/public/brand/mail/s-<ad>.png), her biri hesaba bağlı
-  const socials = info.socials.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr>${info.socials.map((s) => `<td style="padding:0 5px"><a href="${esc(s.url)}" target="_blank" title="${esc(s.label)}" style="text-decoration:none"><img src="${esc(site)}/brand/mail/s-${esc(s.key)}.png" width="38" height="38" alt="${esc(s.label)}" style="display:block;width:38px;height:38px;border:0"></a></td>`).join("")}</tr></table>` : "";
-  const contact = info.contactEmail ? `Sorularınız için <a href="mailto:${esc(info.contactEmail)}" style="color:${C.goldLight};text-decoration:none">${esc(info.contactEmail)}</a>` : "";
+  const socials = info.socials.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr>${info.socials.map((s) => `<td class="sp" style="padding:0 5px"><a href="${esc(s.url)}" target="_blank" title="${esc(s.label)}" style="text-decoration:none"><img class="si" src="${esc(site)}/brand/mail/s-${esc(s.key)}.png" width="38" height="38" alt="${esc(s.label)}" style="display:block;width:38px;height:38px;border:0"></a></td>`).join("")}</tr></table>` : "";
+  // Alt bilgi kartı: destek e-postası ve web sitesi (telefonda alt alta)
+  const label = (x) => `<div style="font-size:10px;line-height:14px;letter-spacing:2.5px;text-transform:uppercase;color:${C.gold};font-weight:700;margin:0 0 6px">${x}</div>`;
+  const siteHost = site.replace(/^https?:\/\//, "");
+  const cell = (lab, href, val, sub, extra) => `<td class="col${extra ? " col2" : ""}" width="50%" valign="top" style="width:50%;padding:18px 20px;${extra ? `border-left:1px solid ${C.cardLine};` : ""}font-family:${FONT};text-align:left">${label(lab)}<a href="${esc(href)}" style="display:block;color:${C.white};font-size:15px;line-height:22px;font-weight:700;text-decoration:none;word-break:break-all">${esc(val)}</a><div style="color:${C.mute};font-size:12px;line-height:18px;margin-top:4px">${sub}</div></td>`;
+  const contact = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:${C.card};border:1px solid ${C.cardLine};border-radius:16px;margin:0 0 22px"><tr>${
+    info.contactEmail ? cell("Destek", `mailto:${info.contactEmail}`, info.contactEmail, "Sorularınız için bize yazın") : ""}${
+    cell("Web sitesi", site, siteHost, "Turnuvalar, takımlar ve duyurular", !!info.contactEmail)}</tr></table>`;
+  const legalLinks = [["Gizlilik Politikası", "/gizlilik"], ["KVKK Aydınlatma Metni", "/kvkk"], ["Çerez Politikası", "/cerez"]]
+    .map(([l, p]) => `<a href="${esc(site)}${p}" style="color:${C.text};text-decoration:none">${l}</a>`).join(`<span style="color:${C.faint}">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`);
+  const owner = info.companyName || `${BRAND_NAME} Esports`;
   const unsub = safeUrl(o.unsubscribeUrl);
   const icon = o.icon ? `<img src="${esc(site)}/brand/mail/${esc(o.icon)}.png" width="88" height="88" alt="" style="display:block;margin:0 auto 18px;width:88px;height:88px">` : "";
   return `<!doctype html>
@@ -120,6 +129,10 @@ function layout(o, info) {
     .h1{font-size:24px!important;line-height:32px!important}
     .dg{width:38px!important;height:52px!important;font-size:26px!important;line-height:52px!important}
     .gap{width:5px!important}
+    .sp{padding:0 3px!important}
+    .si{width:32px!important;height:32px!important}
+    .col{display:block!important;width:100%!important;box-sizing:border-box}
+    .col2{border-left:0!important;border-top:1px solid ${C.cardLine}!important}
   }
 </style></head>
 <body style="margin:0;padding:0;background:${C.page}">
@@ -159,10 +172,12 @@ function layout(o, info) {
   <tr><td class="px" align="center" style="padding:28px 30px 0;font-family:${FONT};font-size:12px;line-height:20px;color:${C.mute}">
     ${socials ? `<div style="margin:0 0 6px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:${C.gold};font-weight:700">Bizi takip edin</div><div style="margin:10px 0 20px">${socials}</div>` : ""}
     ${o.footer ? `<div style="margin:0 0 10px">${esc(o.footer)}</div>` : ""}
-    ${contact ? `<div style="margin:0 0 10px">${contact}</div>` : ""}
-    ${unsub ? `<div style="margin:0 0 10px">Bu e-postaları almak istemiyorsanız <a href="${esc(unsub)}" style="color:${C.goldLight};text-decoration:underline">abonelikten çıkabilirsiniz</a>.</div>` : ""}
-    <div style="margin:0 0 8px"><a href="${esc(site)}" style="color:${C.mute};text-decoration:none">${esc(site.replace(/^https?:\/\//, ""))}</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${esc(site)}/gizlilik" style="color:${C.mute};text-decoration:none">Gizlilik</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${esc(site)}/kvkk" style="color:${C.mute};text-decoration:none">KVKK</a></div>
-    <div style="color:${C.faint}">© ${year} ${esc(BRAND_NAME)}. Bu e-posta ${esc(BRAND_NAME)} tarafından otomatik gönderildi.</div>
+    ${contact}
+    ${unsub ? `<div style="margin:0 0 14px">Bu e-postaları almak istemiyorsanız <a href="${esc(unsub)}" style="color:${C.goldLight};text-decoration:underline">abonelikten çıkabilirsiniz</a>.</div>` : ""}
+    <div style="margin:0 0 14px;font-size:11px;line-height:18px;letter-spacing:.4px">${legalLinks}</div>
+    <div style="height:1px;line-height:1px;font-size:1px;background:${C.cardLine};margin:0 auto 14px;width:64px">&nbsp;</div>
+    <div style="color:${C.mute};font-size:11px;line-height:18px;letter-spacing:.3px">© ${year} ${esc(owner)}. Tüm hakları saklıdır.</div>
+    <div style="color:${C.faint};font-size:11px;line-height:18px;margin-top:2px">Bu e-posta ${esc(BRAND_NAME)} hesabınızla ilgili olarak otomatik gönderilmiştir.</div>
   </td></tr>
 </table>
 
@@ -185,7 +200,8 @@ function textVersion(o, info) {
   L.push("Saygılarımızla,", `${BRAND_NAME} Ekibi`, "", "—");
   if (o.footer) L.push(o.footer);
   for (const s of info.socials) L.push(`${s.label}: ${s.url}`);
-  if (info.contactEmail) L.push(`Sorularınız için: ${info.contactEmail}`);
+  if (info.contactEmail) L.push(`Destek: ${info.contactEmail}`);
+  L.push(`Web sitesi: ${siteUrl()}`);
   if (safeUrl(o.unsubscribeUrl)) L.push(`Abonelikten çıkmak için: ${o.unsubscribeUrl}`);
   L.push(siteUrl());
   return L.join("\n");
