@@ -84,13 +84,8 @@ function buttonHtml(button) {
 <!--[if !mso]><!--><a href="${esc(url)}" target="_blank" style="display:inline-block;padding:16px 38px;font-family:${FONT};font-size:15px;line-height:20px;font-weight:700;letter-spacing:1px;color:${C.ink};text-decoration:none;border-radius:12px">${esc(button.label)}</a><!--<![endif]-->
 </td></tr></table></td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px"><tr>
-<td bgcolor="${C.panel}" style="background:${C.panel};border:1px solid ${C.panelLine};border-radius:999px;padding:7px 16px 7px 12px;font-family:${FONT};mso-line-height-rule:exactly">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="padding-right:8px"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="14" height="14" alt="" style="display:block;width:14px;height:14px;border:0"></td>
-<td valign="middle" style="font-size:10px;line-height:16px;letter-spacing:2px;text-transform:uppercase;color:${C.gold};font-weight:700;white-space:nowrap;padding-right:8px">Güvenli bağlantı</td>
-<td valign="middle" style="font-size:12px;line-height:16px;color:${C.faint};padding-right:8px">|</td>
-<td valign="middle" style="font-size:12px;line-height:16px"><a href="${esc(url)}" style="color:${C.text};text-decoration:none;font-weight:600">${esc(shortUrl(url))}</a></td>
-</tr></table></td></tr></table>`;
+<td style="font-family:${FONT};font-size:12px;line-height:16px;white-space:nowrap;text-align:center"><a href="${esc(url)}" style="color:${C.mute};text-decoration:none"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="11" height="11" alt="" style="display:inline-block;width:11px;height:11px;border:0;vertical-align:-1px;margin-right:5px">${esc(shortUrl(url))}</a></td>
+</tr></table>`;
 }
 
 function noticeBox(text) {
