@@ -8,7 +8,8 @@ const BASE = `http://localhost:${process.env.PORT || 5057}`;
 const FRONTEND_ORIGIN = process.env.FRONTEND_URL || "http://localhost:3000";
 
 function tokenFor(user) {
-  return jwt.sign({ id: user.id, version: user.tokenVersion ?? 0 }, process.env.JWT_SECRET, { expiresIn: "1h" });
+  // 2026-12-29 — panel oturumu sunucuda kayıtlı olmalı (user.sid: mkUser'ın açtığı AdminSession)
+  return jwt.sign({ id: user.id, version: user.tokenVersion ?? 0, sid: user.sid }, process.env.JWT_SECRET, { expiresIn: "1h" });
 }
 
 function authHeader(user, extra = {}) {

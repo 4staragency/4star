@@ -5,14 +5,16 @@ const prisma = require("../lib/prisma");
 const { BASE, FRONTEND_ORIGIN, authHeader, makeUid } = require("./integrationHelpers");
 
 const uid = makeUid("fw");
-const PW = "Test-Sifre-12345";
+const PW = "Mavi-Deniz-48271"; // 2026-12-29 şifre kuralına uygun
 const created = [];
 const tournaments = [];
 
 async function mkUser(role, extra = {}) {
   const u = await prisma.user.create({ data: { username: uid().slice(0, 30), email: `${uid()}@4wos.test`, password: await bcrypt.hash(PW, 4), role, ...extra } });
   created.push(u.id);
-  return u;
+  // Sunucu tarafı panel oturumu (yeniden doğrulama da yeni sayılır)
+  const s = await prisma.adminSession.create({ data: { userId: u.id, expiresAt: new Date(Date.now() + 3600e3), reauthAt: new Date() } });
+  return { ...u, sid: s.id };
 }
 const st = (p) => p.then((r) => r.status).catch((e) => e.response?.status);
 
@@ -21,6 +23,7 @@ afterAll(async () => {
   const extra = await prisma.user.findMany({ where: { email: { endsWith: "@4wos.test" } }, select: { id: true } });
   const ids = [...new Set([...created, ...extra.map((u) => u.id)])];
   await prisma.adminLog.deleteMany({ where: { adminId: { in: ids } } });
+  await prisma.adminSession.deleteMany({ where: { userId: { in: ids } } });
   await prisma.orgMember.deleteMany({ where: { userId: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
   await prisma.$disconnect();
