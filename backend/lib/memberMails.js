@@ -306,6 +306,47 @@ const mails = {
     notice: "Bu değişikliği siz yapmadıysanız hemen panel şifresini sıfırlayın ve diğer yöneticilere haber verin.",
   }),
 
+  adminSuspicious: (u, kind, rows) => {
+    const K = {
+      failed: ["Panele hatalı giriş denemeleri", "Hesabınıza kısa sürede çok sayıda hatalı giriş denemesi yapıldı.", "Bu denemeler siz değilseniz birisi panel şifrenizi tahmin etmeye çalışıyor olabilir. Şifreniz güçlüyse ve doğrulama uygulaması açıksa hesabınız güvende; yine de panel şifrenizi değiştirmenizi öneririz."],
+      country: ["Panele yeni bir ülkeden giriş", "Hesabınıza daha önce görülmemiş bir ülkeden giriş yapıldı.", "Bu giriş siz değilseniz hemen panel şifrenizi değiştirin ve Güvenlik bölümünden diğer oturumları kapatın."],
+      recovery: ["Kurtarma koduyla giriş yapıldı", "Hesabınıza bir kurtarma koduyla giriş yapıldı. Kullanılan kod artık geçersiz.", "Bu giriş siz değilseniz hemen panel şifrenizi değiştirin, diğer oturumları kapatın ve yeni kurtarma kodları oluşturun."],
+    }[kind] || ["Güvenlik uyarısı", "", ""];
+    return {
+      to: u.email,
+      subject: `${BRAND_NAME} yönetim paneli — ${K[0].toLocaleLowerCase("tr-TR")}`,
+      preheader: K[1],
+      icon: "panel",
+      eyebrow: "Güvenlik uyarısı",
+      title: K[0],
+      lead: K[1],
+      paragraphs: [`Merhaba ${u.username},`],
+      details: rows,
+      notice: K[2],
+      button: { label: "Güvenlik ayarlarına git", url: `${require("./adminSecurity").panelUrl()}/?b=security` },
+    };
+  },
+
+  admin2fa: (u, what, device, time) => {
+    const W = {
+      enabled: ["Doğrulama uygulaması açıldı", "Panel hesabınızda doğrulama uygulaması açıldı. Bundan sonra her girişte uygulamadaki kod istenecek."],
+      disabled: ["Doğrulama uygulaması kapatıldı", "Panel hesabınızda doğrulama uygulaması kapatıldı. Girişte artık yalnız şifre ve yeni cihazda e-posta kodu istenecek."],
+      recovery: ["Yeni kurtarma kodları oluşturuldu", "Panel hesabınız için yeni kurtarma kodları oluşturuldu. Eski kodların hiçbiri artık çalışmaz."],
+    }[what];
+    return {
+      to: u.email,
+      subject: `${BRAND_NAME} yönetim paneli — ${W[0].toLocaleLowerCase("tr-TR")}`,
+      preheader: W[1],
+      icon: "panel",
+      eyebrow: "Yönetim paneli güvenliği",
+      title: W[0],
+      lead: W[1],
+      paragraphs: [`Merhaba ${u.username},`],
+      details: [["Hesap", u.username], ["Cihaz", device], ["Tarih", `${time} (TSİ)`]],
+      notice: "Bu değişikliği siz yapmadıysanız hemen panel şifrenizi sıfırlayın ve diğer yöneticilere haber verin.",
+    };
+  },
+
   test: (to, by) => ({
     to,
     subject: `${BRAND_NAME} deneme e-postası`,

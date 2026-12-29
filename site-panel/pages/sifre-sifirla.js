@@ -11,22 +11,24 @@ export default function SifreSifirla() {
   const [state, setState] = useState('check') // check | form | invalid | done
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
+  const [code, setCode] = useState('')
+  const [needTotp, setNeedTotp] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!router.isReady) return
     if (!token) { setState('invalid'); return }
-    api.get('/auth/reset/check', { params: { t: token } }).then((r) => setState(r.data.valid ? 'form' : 'invalid')).catch(() => setState('invalid'))
+    api.get('/auth/reset/check', { params: { t: token } }).then((r) => { setNeedTotp(!!r.data.needTotp); setState(r.data.valid ? 'form' : 'invalid') }).catch(() => setState('invalid'))
   }, [router.isReady, token])
 
   const submit = async (e) => {
     e.preventDefault()
     setError('')
-    if (pw.length < 10) { setError('Şifre en az 10 karakter olmalı'); return }
+    if (pw.length < 12) { setError('Şifre en az 12 karakter olmalı'); return }
     if (pw !== pw2) { setError('Şifreler aynı değil'); return }
     setBusy(true)
-    try { await api.post('/auth/reset', { token, password: pw }); setState('done') } catch (err) { setError(err.response?.data?.message || 'İşlem yapılamadı') }
+    try { await api.post('/auth/reset', { token, password: pw, code: code || undefined }); setState('done') } catch (err) { if (err.response?.data?.needTotp) setNeedTotp(true); setError(err.response?.data?.message || 'İşlem yapılamadı') }
     setBusy(false)
   }
 
@@ -48,11 +50,17 @@ export default function SifreSifirla() {
         {state === 'form' && (
           <form className="card" onSubmit={submit}>
             <h1 style={h1}>Yeni şifre</h1>
-            <p className="wos-muted" style={{ marginBottom: 20, textAlign: 'center' }}>En az 10 karakter. Şifre değişince bütün cihazlardaki panel oturumları kapanır.</p>
+            <p className="wos-muted" style={{ marginBottom: 20, textAlign: 'center' }}>En az 12 karakter; küçük harf, büyük harf, rakam ve işaretten en az üçü. Şifre değişince bütün cihazlardaki panel oturumları kapanır.</p>
             <label className="wos-label" htmlFor="pw">Yeni şifre</label>
             <input id="pw" type="password" className="input" autoComplete="new-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} style={{ marginBottom: 14 }} />
             <label className="wos-label" htmlFor="pw2">Yeni şifre (tekrar)</label>
             <input id="pw2" type="password" className="input" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} style={{ marginBottom: 18 }} />
+            {needTotp ? (
+              <>
+                <label className="wos-label" htmlFor="totp">Doğrulama uygulaması ya da kurtarma kodu</label>
+                <input id="totp" className="input" autoComplete="one-time-code" maxLength={11} value={code} onChange={(e) => setCode(e.target.value.trim())} style={{ marginBottom: 18, textAlign: 'center', letterSpacing: '0.3em' }} />
+              </>
+            ) : null}
             {error && <p role="alert" style={{ color: '#F87171', fontSize: 13, marginBottom: 14 }}>{error}</p>}
             <button className="btn-primary" type="submit" disabled={busy || !pw || !pw2} style={btn}>{busy ? 'Kaydediliyor…' : 'Şifreyi kaydet'}</button>
           </form>

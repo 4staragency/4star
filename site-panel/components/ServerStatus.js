@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertTriangle, CheckCircle2, Cpu, Database, FileText, Globe, HardDrive, Lock, MemoryStick, RotateCcw, Server, Shield, Activity, GitCommit, Clock } from 'lucide-react'
-import api from '../lib/api'
+import api, { BG } from '../lib/api'
 import { Empty, Modal, errMsg, fmtDate } from './ui'
 
 const bytes = (n) => {
@@ -51,7 +51,7 @@ export function ServerTab() {
   const [logs, setLogs] = useState(null)
   const [busy, setBusy] = useState('')
   const load = useCallback(() => {
-    api.get('/site-admin/server').then((r) => { setD(r.data); setErr(null) }).catch((e) => setErr(errMsg(e, 'Sunucu durumu alınamadı')))
+    api.get('/site-admin/server', BG).then((r) => { setD(r.data); setErr(null) }).catch((e) => setErr(errMsg(e, 'Sunucu durumu alınamadı')))
   }, [])
   useEffect(() => {
     load()

@@ -8,6 +8,7 @@ const { protect, requireAnyRole } = require("../middleware/auth");
 const { writeLog } = require("../middleware/adminLog");
 const { TOURNAMENT_MANAGE_ROLES } = require("../lib/permissions");
 const logger = require("../lib/logger");
+const pa = require("../lib/panelAuth"); // 2026-12-29 hassas işlemlerde yeniden doğrulama
 
 const router = express.Router();
 router.use(protect, requireAnyRole(TOURNAMENT_MANAGE_ROLES));
@@ -68,7 +69,7 @@ router.patch("/teams/:id", handle(async (req, res) => {
   res.json({ success: true, team: site.adminTeam(t), notified });
 }));
 
-router.delete("/teams/:id", handle(async (req, res) => {
+router.delete("/teams/:id", pa.requireRecentAuth, handle(async (req, res) => {
   const t = await prisma.siteTeam.delete({ where: { id: req.params.id } });
   await log(req, "SITE_TEAM_DELETE", "SiteTeam", t.id, `Site takımı silindi: ${t.name}`);
   res.json({ success: true });
@@ -216,7 +217,7 @@ router.get("/content", handle(async (req, res) => {
   res.json({ success: true, content, tournaments, tiers: site.SPONSOR_TIERS, socials: site.SOCIALS });
 }));
 
-router.put("/content", handle(async (req, res) => {
+router.put("/content", pa.requireRecentAuthForContent, handle(async (req, res) => {
   const content = await site.saveContent(req.body || {}, req.user.id);
   await log(req, "SITE_CONTENT_UPDATE", "SiteSetting", "content", `Site içerikleri güncellendi (${Object.keys(req.body || {}).join(", ")})`);
   res.json({ success: true, content });
@@ -478,7 +479,7 @@ router.post("/server/restart", ownerOnly, handle(async (req, res) => {
 }));
 
 // Toplu işlemler
-router.post("/teams/bulk", handle(async (req, res) => {
+router.post("/teams/bulk", pa.requireRecentAuthForBulkDelete, handle(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => site.str(x, 64)).filter(Boolean).slice(0, 200);
   const action = req.body?.action;
   if (!ids.length) return res.status(400).json({ success: false, message: "Takım seçilmedi" });
@@ -500,7 +501,7 @@ router.post("/teams/bulk", handle(async (req, res) => {
   if (req.body?.notify) for (const id of ids) await notifyTeam(id).catch(() => {});
   res.json({ success: true, count: r.count });
 }));
-router.post("/applications/bulk", handle(async (req, res) => {
+router.post("/applications/bulk", pa.requireRecentAuthForBulkDelete, handle(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => site.str(x, 64)).filter(Boolean).slice(0, 200);
   const action = req.body?.action;
   if (!ids.length) return res.status(400).json({ success: false, message: "Başvuru seçilmedi" });
@@ -552,7 +553,7 @@ router.post("/members/:id/logout-all", handle(async (req, res) => {
   await log(req, "SITE_MEMBER_LOGOUT_ALL", "SiteMember", req.params.id, `Üyenin tüm oturumları kapatıldı (${r.count})`);
   res.json({ success: true, count: r.count });
 }));
-router.delete("/members/:id", handle(async (req, res) => {
+router.delete("/members/:id", pa.requireRecentAuth, handle(async (req, res) => {
   const m = await prisma.siteMember.findUnique({ where: { id: req.params.id }, select: { id: true, email: true } });
   if (!m) return res.status(404).json({ success: false, message: "Üye bulunamadı" });
   await prisma.$transaction(async (tx) => {

@@ -29,7 +29,11 @@ const protect = async (req, res, next) => {
     if (decoded.version === undefined || decoded.version !== user.tokenVersion) {
       return res.status(401).json({ success: false, message: "Oturum geçersiz, lütfen tekrar giriş yapın" });
     }
+    // 2026-12-29 — sunucu tarafı oturum: 4 saat üst sınır, 30 dakika işlemsizlik, panelden kapatılabilir
+    const t = await require("../lib/panelAuth").touchSession(decoded.sid, user.id, req);
+    if (t.error) return res.status(401).json({ success: false, message: t.error, sessionEnded: true });
     req.user = user;
+    req.adminSession = t.session;
     req.clientIp = getClientIp(req);
     next();
   } catch {
@@ -43,7 +47,10 @@ const getOptionalUser = async (req, res, next) => {
     const decoded = readToken(req);
     if (decoded) {
       const user = await prisma.user.findUnique({ where: { id: decoded.id }, select: USER_SELECT });
-      if (user && !user.isBanned && decoded.version === user.tokenVersion) req.user = user;
+      if (user && !user.isBanned && decoded.version === user.tokenVersion) {
+        const t = await require("../lib/panelAuth").touchSession(decoded.sid, user.id, req);
+        if (!t.error) { req.user = user; req.adminSession = t.session; }
+      }
     }
   } catch { /* asla reddetmez */ }
   next();

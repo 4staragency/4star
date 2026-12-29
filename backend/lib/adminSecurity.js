@@ -164,4 +164,4 @@ function startCleanup() {
   setInterval(run, 6 * 3600e3).unref?.();
 }
 
-module.exports = { AdminSecError, DEVICE_COOKIE, codeRequired, startLogin, resendLogin, confirmLogin, trustDevice, isTrustedDevice, forgetDevices, requestReset, findReset, useReset, notify, panelUrl, startCleanup, cookieOpts };
+module.exports = { deviceLabel, AdminSecError, DEVICE_COOKIE, codeRequired, startLogin, resendLogin, confirmLogin, trustDevice, isTrustedDevice, forgetDevices, requestReset, findReset, useReset, notify, panelUrl, startCleanup, cookieOpts };

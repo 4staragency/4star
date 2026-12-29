@@ -10,7 +10,7 @@ const { getCompanyOrgId } = require("../middleware/org");
 const { ROLES, ALL_ROLES, TOURNAMENT_MANAGE_ROLES, USER_MANAGE_ROLES, BROADCAST_MANAGE_ROLES } = require("../lib/permissions");
 const { makeUpload } = require("../lib/imageUpload");
 const { checkMimeType, safeDelete, scanForMalware } = require("../lib/fileUtils");
-const { MIN_PASSWORD } = require("./auth");
+const pa = require("../lib/panelAuth"); // 2026-12-29 şifre kuralı ve yeniden doğrulama
 const logger = require("../lib/logger");
 
 const router = express.Router();
@@ -51,14 +51,14 @@ router.get("/users", requireAnyRole(USER_MANAGE_ROLES), handle(async (req, res) 
   res.json({ success: true, users, roles: ALL_ROLES });
 }));
 
-router.post("/users", requireAnyRole(USER_MANAGE_ROLES), handle(async (req, res) => {
+router.post("/users", requireAnyRole(USER_MANAGE_ROLES), pa.requireRecentAuth, handle(async (req, res) => {
   const username = str(req.body?.username, 32);
   const email = str(req.body?.email, 120).toLowerCase();
   const password = String(req.body?.password || "");
   const role = ALL_ROLES.includes(req.body?.role) ? req.body.role : ROLES.BROADCAST_OPERATOR;
   if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) return fail(res, 400, "Kullanıcı adı 3-32 karakter olmalı (harf, rakam, _ . -)");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, "Geçerli bir e-posta girin");
-  if (password.length < MIN_PASSWORD) return fail(res, 400, `Şifre en az ${MIN_PASSWORD} karakter olmalı`);
+  { const p = pa.passwordProblem(password, { username, email }); if (p) return fail(res, 400, p); }
   if (!canManageRole(req.user, role)) return fail(res, 403, "Bu rolü yalnız şirket sahibi verebilir");
   const user = await prisma.user.create({ data: { username, email, password: await bcrypt.hash(password, 12), role, isVerified: true }, select: USER_SELECT });
   const orgId = await getCompanyOrgId();
@@ -67,7 +67,7 @@ router.post("/users", requireAnyRole(USER_MANAGE_ROLES), handle(async (req, res)
   res.json({ success: true, user });
 }));
 
-router.patch("/users/:id", requireAnyRole(USER_MANAGE_ROLES), handle(async (req, res) => {
+router.patch("/users/:id", requireAnyRole(USER_MANAGE_ROLES), pa.requireRecentAuth, handle(async (req, res) => {
   const target = await prisma.user.findUnique({ where: { id: req.params.id }, select: USER_SELECT });
   if (!target) return fail(res, 404, "Hesap bulunamadı");
   if (!canManageRole(req.user, target.role)) return fail(res, 403, "Bu hesabı yalnız şirket sahibi düzenleyebilir");
@@ -85,7 +85,8 @@ router.patch("/users/:id", requireAnyRole(USER_MANAGE_ROLES), handle(async (req,
     data.tokenVersion = { increment: 1 }; // açık oturumlar kapanır
   }
   if (req.body?.password !== undefined) {
-    if (String(req.body.password).length < MIN_PASSWORD) return fail(res, 400, `Şifre en az ${MIN_PASSWORD} karakter olmalı`);
+    { const p = pa.passwordProblem(String(req.body.password), target); if (p) return fail(res, 400, p); }
+    await prisma.adminSession.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: new Date() } });
     data.password = await bcrypt.hash(String(req.body.password), 12);
     data.tokenVersion = { increment: 1 };
     changes.push("şifre sıfırlandı");

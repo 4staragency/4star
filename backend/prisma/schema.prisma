@@ -136,6 +136,9 @@ model User {
   pubgFailStreak         Int       @default(0)
   totpSecret             String? // Google Authenticator gizli anahtarı
   totpEnabled            Boolean   @default(false) // TOTP aktif mi
+  totpRecovery           String? // 2026-12-29 kurtarma kodlarının özetleri (JSON dizi)
+  totpEnabledAt          DateTime?
+  totpLastStep           Int? // aynı kodun ikinci kez kullanılmasını önler
   // AŞAMA 6a: Finans yetkisini genel admin yetkisinden ayırır — sadece role=ADMIN
   // için anlamlıdır (SUPER_ADMIN her zaman geçer, role=ADMIN ise bu bayrak
   // olmadan withdrawal/refund/publish-result/wallet-adjust gibi para hareketi
@@ -1087,4 +1090,21 @@ model SiteMailLog {
 
   @@index([createdAt])
   @@index([kind])
+}
+
+// 2026-12-29 — Yönetim paneli oturumları: her giriş bir kayıt. Oturum 4 saatte, 30 dakika işlem
+// yapılmazsa daha önce kapanır. Panelde listelenir ve tek tek kapatılabilir.
+model AdminSession {
+  id         String    @id @default(uuid())
+  userId     String
+  label      String?
+  ipHash     String?
+  country    String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  reauthAt   DateTime?
+
+  @@index([userId])
 }

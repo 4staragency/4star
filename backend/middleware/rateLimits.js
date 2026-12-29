@@ -33,6 +33,8 @@ module.exports = {
   passwordChangeLimiter: base(15 * 60 * 1000, 5, "Çok fazla şifre değiştirme denemesi. 15 dakika sonra tekrar deneyin."),
   /** Panel giriş kodu denemesi: 20/15dk (IP) */
   adminCodeLimiter: rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { success: false, message: "Çok fazla deneme. 15 dakika sonra tekrar deneyin." } }),
+  /** Panel yeniden doğrulama (hassas işlem öncesi şifre): 10/15dk (hesap) */
+  reauthLimiter: base(15 * 60 * 1000, 10, "Çok fazla deneme. 15 dakika sonra tekrar deneyin."),
   /** Panel şifre sıfırlama isteği: 5/saat (IP) */
   adminResetLimiter: rateLimit({ windowMs: 60 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { success: false, message: "Çok fazla istek. 1 saat sonra tekrar deneyin." } }),
 };

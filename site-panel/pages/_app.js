@@ -1,5 +1,6 @@
 import Head from 'next/head'
 import { Toaster } from 'react-hot-toast'
+import ReauthGate from '../components/ReauthGate'
 import '../styles/globals.css'
 
 export default function App({ Component, pageProps }) {
@@ -14,6 +15,7 @@ export default function App({ Component, pageProps }) {
       </Head>
       <div className="wos-backdrop" aria-hidden="true" />
       <Component {...pageProps} />
+      <ReauthGate />
       <Toaster
         position="top-right"
         toastOptions={{

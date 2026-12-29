@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, Medal, LogOut, Menu, X, ExternalLink, RefreshCw, MessagesSquare, Send } from 'lucide-react'
-import api, { fetchCurrentUser, logout, ROLE_LABELS, MANAGER_ROLES } from '../lib/api'
+import { LayoutDashboard, Shield, Handshake, Trophy, Users, Star, Newspaper, Images, Mail, Settings, ScrollText, Server, Medal, LogOut, Menu, X, ExternalLink, RefreshCw, MessagesSquare, Send, ShieldCheck } from 'lucide-react'
+import api, { fetchCurrentUser, logout, ROLE_LABELS, MANAGER_ROLES, BG } from '../lib/api'
 import { Empty } from '../components/ui'
 import { TABS, TeamsTab, ApplicationsTab, MembersTab, SponsorsTab, NewsTab, GalleryTab, NewsletterTab, ContentTab } from '../components/SiteAdmin'
 import { OverviewTab, LogsTab, GlobalSearch } from '../components/SitePro'
 import { ServerTab } from '../components/ServerStatus'
 import { TournamentsTab } from '../components/Tournaments'
 import { ContactTab, MailTab } from '../components/MailCenter'
+import { SecurityTab } from '../components/Security'
 
-const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, contact: MessagesSquare, mail: Send, content: Settings, logs: ScrollText, server: Server, tournaments: Medal }
+const ICONS = { overview: LayoutDashboard, teams: Shield, sponsorApps: Handshake, tournamentApps: Trophy, members: Users, sponsors: Star, news: Newspaper, images: Images, gallery: Images, newsletter: Mail, contact: MessagesSquare, mail: Send, security: ShieldCheck, content: Settings, logs: ScrollText, server: Server, tournaments: Medal }
 const GROUPS = [
   { label: null, keys: ['overview'] },
   { label: 'Başvurular', keys: ['teams', 'sponsorApps', 'tournamentApps'] },
   { label: 'Topluluk', keys: ['contact', 'members', 'sponsors', 'newsletter'] },
   { label: 'İçerik', keys: ['tournaments', 'news', 'gallery', 'content'] },
-  { label: 'Sistem', keys: ['mail', 'server', 'logs'] },
+  { label: 'Sistem', keys: ['security', 'mail', 'server', 'logs'] },
 ]
 const SUBTITLES = {
   overview: 'Bekleyen işler, sayılar ve son hareketler tek ekranda.',
@@ -25,6 +26,7 @@ const SUBTITLES = {
   sponsorApps: 'Sponsorluk teklif isteklerini takip edin, not düşün, durumunu güncelleyin.',
   tournamentApps: 'Turnuva düzenletme isteklerini takip edin.',
   contact: 'Sitedeki iletişim formundan gelen mesajlar. Her mesaj e-postayla da bildirilir; 90 gün sonra silinir.',
+  security: 'Doğrulama uygulaması, kurtarma kodları, açık oturumlar, şifre ve son giriş hareketleri.',
   mail: 'Gönderilen e-postalar, başarısız olanlar ve deneme e-postası. İçerik ve kodlar kaydedilmez; kayıtlar 90 gün tutulur.',
   members: 'Site üye hesapları. Bir satıra tıklayınca ayrıntılar açılır.',
   sponsors: 'Sitede görünen sponsorlar, logoları ve sıraları.',
@@ -60,7 +62,7 @@ export default function SitePanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const manager = user && MANAGER_ROLES.includes(user.role)
-  const loadSummary = useCallback(() => { api.get('/site-admin/summary').then((r) => setSummary(r.data.summary)).catch(() => {}) }, [])
+  const loadSummary = useCallback(() => { api.get('/site-admin/summary', BG).then((r) => setSummary(r.data.summary)).catch(() => {}) }, [])
   useEffect(() => {
     if (!manager) return undefined
     loadSummary()
@@ -150,6 +152,7 @@ export default function SitePanel() {
                 {tab === 'tournamentApps' && <ApplicationsTab type="TOURNAMENT" onChange={loadSummary} />}
                 {tab === 'contact' && <ContactTab onChange={loadSummary} />}
                 {tab === 'mail' && <MailTab />}
+                {tab === 'security' && <SecurityTab user={user} />}
                 {tab === 'members' && <MembersTab initialQ={q} />}
                 {tab === 'sponsors' && <SponsorsTab />}
                 {tab === 'tournaments' && <TournamentsTab />}
