@@ -121,19 +121,19 @@ function layout(o, info) {
     info.contactEmail ? cell("Destek", `mailto:${info.contactEmail}`, info.contactEmail, "Sorularınız için bize yazın") : ""}${
     cell("Web sitesi", site, siteHost, "Turnuvalar, takımlar ve duyurular", !!info.contactEmail)}</tr></table>`;
   const legalLinks = [["Gizlilik Politikası", "/gizlilik"], ["KVKK Aydınlatma Metni", "/kvkk"], ["Çerez Politikası", "/cerez"]]
-    .map(([l, p]) => `<a href="${esc(site)}${p}" style="color:${C.text};text-decoration:none">${l}</a>`).join(`<span style="color:${C.faint}">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`);
+    .map(([l, p]) => `<a href="${esc(site)}${p}" style="color:${C.mute};text-decoration:none">${l}</a>`).join(`<span style="color:${C.faint}">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`);
   const owner = info.companyName || `${BRAND_NAME} Esports`;
   const unsub = safeUrl(o.unsubscribeUrl);
   const icon = o.icon ? `<img src="${esc(site)}/brand/mail/${esc(o.icon)}.png" width="88" height="88" alt="" style="display:block;margin:0 auto 18px;width:88px;height:88px">` : "";
   return `<!doctype html>
 <html lang="tr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <title>${esc(o.subject || o.title)}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
-  :root{color-scheme:dark;supported-color-schemes:dark}
-  body{margin:0!important;padding:0!important;width:100%!important;background:${C.page};-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  body{margin:0!important;padding:0!important;width:100%!important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
   table,td{border-collapse:separate;mso-table-lspace:0;mso-table-rspace:0}
   img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic}
   a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
@@ -149,9 +149,9 @@ function layout(o, info) {
     .col2{border-left:0!important;border-top:1px solid ${C.cardLine}!important}
   }
 </style></head>
-<body style="margin:0;padding:0;background:${C.page}">
+<body style="margin:0;padding:0">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${esc(o.preheader || "")}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td align="center" style="padding:36px 12px 44px">
 
 <table role="presentation" class="w" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="width:600px;max-width:600px;background:${C.card};border:1px solid ${C.cardLine};border-radius:20px">
