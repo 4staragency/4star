@@ -58,17 +58,20 @@ async function footerInfo() {
   } catch { return { contactEmail: "info@4staresports.com", companyName: "", socials: socialList() }; }
 }
 
-const para = (p) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${esc(p).replace(/\n/g, "<br>")}</p>`;
+// Gmail (iOS/Android) karanlık modu renkleri ters çevirir. Yazılar bu sarmalla geri düzeltilir
+// (yalnız Gmail'de etkin: "u + .body" seçicisi), zeminler degrade görselle korunur.
+const G = (s) => `<span class="gs"><span class="gd">${s}</span></span>`;
+const para = (p) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${G(esc(p).replace(/\n/g, "<br>"))}</p>`;
 const hairline = (m = "0") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:${m}"><tr><td height="1" bgcolor="${C.goldDark}" style="height:1px;line-height:1px;font-size:0;background:${C.goldDark};background-image:linear-gradient(90deg,rgba(138,100,20,0),${C.goldLight} 50%,rgba(138,100,20,0))">&nbsp;</td></tr></table>`;
 
 // Doğrulama kodu: her rakam ayrı kutuda (kopyalarken boşluksuz alınsın diye kutular arası boşluk yok, iç kenar boşluğu var)
 function codeBox(code, note) {
-  const cells = String(code).split("").map((d) => `<td class="dg" align="center" valign="middle" width="46" height="60" bgcolor="${C.page}" style="width:46px;height:60px;background:${C.page};border:1px solid ${C.goldDark};border-radius:10px;font-family:${MONO};font-size:30px;line-height:60px;font-weight:700;color:${C.goldLight};mso-line-height-rule:exactly">${esc(d)}</td>`).join(`<td class="gap" width="8" style="width:8px;font-size:0;line-height:0">&nbsp;</td>`);
+  const cells = String(code).split("").map((d) => `<td class="dg" align="center" valign="middle" width="46" height="60" bgcolor="${C.page}" style="width:46px;height:60px;background:${C.page};border:1px solid ${C.goldDark};border-radius:10px;font-family:${MONO};font-size:30px;line-height:60px;font-weight:700;color:${C.goldLight};mso-line-height-rule:exactly">${G(esc(d))}</td>`).join(`<td class="gap" width="8" style="width:8px;font-size:0;line-height:0">&nbsp;</td>`);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 24px">
-<tr><td align="center" bgcolor="${C.panel}" style="background:${C.panel};border:1px solid ${C.panelLine};border-radius:16px;padding:26px 14px 22px">
-<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${C.gold};margin:0 0 16px">Doğrulama kodu</div>
+<tr><td class="nb" align="center" bgcolor="${C.panel}" style="background:${C.panel};border:1px solid ${C.panelLine};border-radius:16px;padding:26px 14px 22px">
+<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${C.gold};margin:0 0 16px">${G("Doğrulama kodu")}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>${cells}</tr></table>
-${note ? `<div style="font-family:${FONT};font-size:13px;line-height:20px;color:${C.mute};margin:16px 0 0">${esc(note)}</div>` : ""}
+${note ? `<div style="font-family:${FONT};font-size:13px;line-height:20px;color:${C.mute};margin:16px 0 0">${G(esc(note))}</div>` : ""}
 </td></tr></table>`;
 }
 
@@ -76,9 +79,9 @@ function detailRows(details) {
   const list = details.filter((d) => d && d[1]);
   if (!list.length) return "";
   const rows = list.map(([k, v], i) => `<tr>
-<td style="padding:14px 18px;${i ? `border-top:1px solid ${C.panelLine};` : ""}font-family:${FONT};font-size:12px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:${C.mute};width:34%;vertical-align:top">${esc(k)}</td>
-<td style="padding:14px 18px;${i ? `border-top:1px solid ${C.panelLine};` : ""}font-family:${FONT};font-size:14px;line-height:20px;color:${C.white};font-weight:600;vertical-align:top">${esc(v)}</td></tr>`).join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.panel}" style="margin:4px 0 24px;background:${C.panel};border:1px solid ${C.panelLine};border-radius:14px">${rows}</table>`;
+<td class="nb" style="padding:14px 18px;${i ? `border-top:1px solid ${C.panelLine};` : ""}font-family:${FONT};font-size:12px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:${C.mute};width:34%;vertical-align:top">${G(esc(k))}</td>
+<td class="nb" style="padding:14px 18px;${i ? `border-top:1px solid ${C.panelLine};` : ""}font-family:${FONT};font-size:14px;line-height:20px;color:${C.white};font-weight:600;vertical-align:top">${G(esc(v))}</td></tr>`).join("");
+  return `<table class="nb" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.panel}" style="margin:4px 0 24px;background:${C.panel};border:1px solid ${C.panelLine};border-radius:14px">${rows}</table>`;
 }
 
 function buttonHtml(button) {
@@ -91,7 +94,7 @@ function buttonHtml(button) {
 <!--[if !mso]><!--><a href="${esc(url)}" target="_blank" style="display:inline-block;padding:16px 38px;font-family:${FONT};font-size:15px;line-height:20px;font-weight:700;letter-spacing:1px;color:${C.ink};text-decoration:none;border-radius:12px">${esc(button.label)}</a><!--<![endif]-->
 </td></tr></table></td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px"><tr>
-<td style="font-family:${FONT};font-size:12px;line-height:16px;white-space:nowrap;text-align:center"><a href="${esc(url)}" style="color:${C.mute};text-decoration:none"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="11" height="11" alt="" style="display:inline-block;width:11px;height:11px;border:0;vertical-align:-1px;margin-right:5px">${esc(shortUrl(url))}</a></td>
+<td style="font-family:${FONT};font-size:12px;line-height:16px;white-space:nowrap;text-align:center"><a href="${esc(url)}" style="color:${C.mute};text-decoration:none"><img src="${esc(siteUrl())}/brand/mail/kilit.png" width="11" height="11" alt="" style="display:inline-block;width:11px;height:11px;border:0;vertical-align:-1px;margin-right:5px">${G(esc(shortUrl(url)))}</a></td>
 </tr></table>`;
 }
 
@@ -99,8 +102,8 @@ function noticeBox(text) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px"><tr>
 <td width="3" bgcolor="${C.gold}" style="width:3px;background:${C.gold};border-radius:3px 0 0 3px;font-size:0">&nbsp;</td>
 <td bgcolor="${C.panel}" style="background:${C.panel};border-radius:0 12px 12px 0;padding:16px 18px">
-<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.gold};margin:0 0 6px">Güvenlik</div>
-<div style="font-family:${FONT};font-size:13px;line-height:21px;color:${C.text}">${esc(text).replace(/\n/g, "<br>")}</div></td></tr></table>`;
+<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.gold};margin:0 0 6px">${G("Güvenlik")}</div>
+<div style="font-family:${FONT};font-size:13px;line-height:21px;color:${C.text}">${G(esc(text).replace(/\n/g, "<br>"))}</div></td></tr></table>`;
 }
 
 // Bağlantının kısa ve okunur hali (alan adı + yol; sorgu ve anahtar gösterilmez)
@@ -116,8 +119,8 @@ function layout(o, info) {
   // Alt bilgi kartı: destek e-postası ve web sitesi (telefonda alt alta)
   const label = (x) => `<div style="font-size:10px;line-height:14px;letter-spacing:2.5px;text-transform:uppercase;color:${C.gold};font-weight:700;margin:0 0 6px">${x}</div>`;
   const siteHost = site.replace(/^https?:\/\//, "");
-  const cell = (lab, href, val, sub, extra) => `<td class="col${extra ? " col2" : ""}" width="50%" valign="top" style="width:50%;padding:18px 20px;${extra ? `border-left:1px solid ${C.cardLine};` : ""}font-family:${FONT};text-align:left">${label(lab)}<a href="${esc(href)}" style="display:block;color:${C.white};font-size:15px;line-height:22px;font-weight:700;text-decoration:none;word-break:break-all">${esc(val)}</a><div style="color:${C.mute};font-size:12px;line-height:18px;margin-top:4px">${sub}</div></td>`;
-  const contact = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:${C.card};border:1px solid ${C.cardLine};border-radius:16px;margin:0 0 22px"><tr>${
+  const cell = (lab, href, val, sub, extra) => `<td class="nb col${extra ? " col2" : ""}" width="50%" valign="top" style="width:50%;padding:18px 20px;${extra ? `border-left:1px solid ${C.cardLine};` : ""}font-family:${FONT};text-align:left">${label(G(lab))}<a href="${esc(href)}" style="display:block;color:${C.white};font-size:15px;line-height:22px;font-weight:700;text-decoration:none;word-break:break-all">${G(esc(val))}</a><div style="color:${C.mute};font-size:12px;line-height:18px;margin-top:4px">${G(sub)}</div></td>`;
+  const contact = `<table class="nb" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:${C.card};border:1px solid ${C.cardLine};border-radius:16px;margin:0 0 22px"><tr>${
     info.contactEmail ? cell("Destek", `mailto:${info.contactEmail}`, info.contactEmail, "Sorularınız için bize yazın") : ""}${
     cell("Web sitesi", site, siteHost, "Turnuvalar, takımlar ve duyurular", !!info.contactEmail)}</tr></table>`;
   const legalLinks = [["Gizlilik Politikası", "/gizlilik"], ["KVKK Aydınlatma Metni", "/kvkk"], ["Çerez Politikası", "/cerez"]]
@@ -137,6 +140,9 @@ function layout(o, info) {
   table,td{border-collapse:separate;mso-table-lspace:0;mso-table-rspace:0}
   img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic}
   a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
+  u + .body .gs{background:#000;mix-blend-mode:screen}
+  u + .body .gd{background:#000;mix-blend-mode:difference}
+  u + .body .nb{border-color:transparent!important}
   @media only screen and (max-width:620px){
     .w{width:100%!important}
     .px{padding-left:22px!important;padding-right:22px!important}
@@ -149,23 +155,22 @@ function layout(o, info) {
     .col2{border-left:0!important;border-top:1px solid ${C.cardLine}!important}
   }
 </style></head>
-<body style="margin:0;padding:0">
+<body class="body" style="margin:0;padding:0">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${esc(o.preheader || "")}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td align="center" style="padding:36px 12px 44px">
 
-<table role="presentation" class="w" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="width:600px;max-width:600px;background:${C.card};border:1px solid ${C.cardLine};border-radius:20px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" class="w nb" style="width:600px;max-width:600px;background:${C.card};border:1px solid ${C.cardLine};border-radius:20px">
   <tr><td align="center" bgcolor="${C.head1}" style="background:${C.head1};background-image:radial-gradient(120% 140% at 50% 0%,${C.head2} 0%,${C.head1} 62%);border-radius:20px 20px 0 0;padding:34px 24px 30px">
     <a href="${esc(site)}" target="_blank" style="text-decoration:none"><img src="${esc(site)}/brand/logo-192.png" width="60" height="60" alt="${esc(BRAND_NAME)}" style="display:block;margin:0 auto 14px;width:60px;height:60px"></a>
-    <div style="font-family:${FONT};font-size:22px;line-height:26px;font-weight:800;letter-spacing:9px;color:${C.goldLight};padding-left:9px">${esc(BRAND_NAME)}</div>
-    <div style="font-family:${FONT};font-size:10px;line-height:14px;font-weight:600;letter-spacing:4px;color:#9FB3EA;margin-top:8px;text-transform:uppercase;padding-left:4px">PUBG Mobile E-Spor</div>
+    <img src="${esc(site)}/brand/mail/baslik.png" width="240" height="48" alt="${esc(BRAND_NAME)} · PUBG Mobile E-Spor" style="display:block;margin:0 auto;width:240px;height:48px;border:0">
   </td></tr>
   <tr><td style="padding:0">${hairline()}</td></tr>
   <tr><td class="px" style="padding:40px 46px 10px" align="center">
     ${icon}
-    ${o.eyebrow ? `<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3.5px;text-transform:uppercase;color:${C.gold};margin:0 0 12px">${esc(o.eyebrow)}</div>` : ""}
-    <h1 class="h1" style="margin:0 0 14px;font-family:${FONT};font-size:30px;line-height:38px;font-weight:800;letter-spacing:-.3px;color:${C.white}">${esc(o.title)}</h1>
-    ${o.lead ? `<p style="margin:0 auto 6px;max-width:440px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${esc(o.lead)}</p>` : ""}
+    ${o.eyebrow ? `<div style="font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:3.5px;text-transform:uppercase;color:${C.gold};margin:0 0 12px">${G(esc(o.eyebrow))}</div>` : ""}
+    <h1 class="h1" style="margin:0 0 14px;font-family:${FONT};font-size:30px;line-height:38px;font-weight:800;letter-spacing:-.3px;color:${C.white}">${G(esc(o.title))}</h1>
+    ${o.lead ? `<p style="margin:0 auto 6px;max-width:440px;font-family:${FONT};font-size:16px;line-height:26px;color:${C.text}">${G(esc(o.lead))}</p>` : ""}
   </td></tr>
   <tr><td class="px" style="padding:22px 46px 8px">
     ${(o.paragraphs || []).map(para).join("")}
@@ -177,8 +182,8 @@ function layout(o, info) {
   </td></tr>
   <tr><td class="px" style="padding:22px 46px 38px">
     ${hairline("0 0 22px")}
-    <p style="margin:0;font-family:${FONT};font-size:14px;line-height:22px;color:${C.mute}">Saygılarımızla,</p>
-    <p style="margin:2px 0 0;font-family:${FONT};font-size:16px;line-height:24px;font-weight:700;letter-spacing:.5px;color:${C.white}">${esc(BRAND_NAME)} <span style="color:${C.gold}">Ekibi</span></p>
+    <p style="margin:0;font-family:${FONT};font-size:14px;line-height:22px;color:${C.mute}">${G("Saygılarımızla,")}</p>
+    <p style="margin:2px 0 0;font-family:${FONT};font-size:16px;line-height:24px;font-weight:700;letter-spacing:.5px;color:${C.white}">${G(`${esc(BRAND_NAME)} <span style="color:${C.gold}">Ekibi</span>`)}</p>
   </td></tr>
 </table>
 
@@ -221,9 +226,15 @@ function textVersion(o, info) {
   return L.join("\n");
 }
 
+function protectBg(html) {
+  const dark = [C.card, C.panel, C.page, C.head1, C.gold];
+  return html.replace(/background:(#[0-9A-Fa-f]{6})(?=[;"])/g, (m, c) => (dark.includes(c) ? `background:${c};background-image:linear-gradient(${c},${c})` : m))
+    .replace(/background-image:linear-gradient\((#[0-9A-Fa-f]{6}),\1\);background-image:/g, "background-image:");
+}
+
 async function render(o) {
   const info = await footerInfo();
-  return { html: layout(o, info), text: textVersion(o, info) };
+  return { html: protectBg(layout(o, info)), text: textVersion(o, info) };
 }
 
 async function send(o) {
