@@ -478,6 +478,73 @@ router.post("/server/restart", ownerOnly, handle(async (req, res) => {
   res.json({ success: true, message: `${serverStatus.APPS[app]} yeniden başlatılıyor` });
 }));
 
+// ── PCOB (2026-12-31) ────────────────────────────────────────────────────
+// Durum ve veri: şirket sahibi + yönetici. Bağlantı ayarı ve maç kayıtlarını indirme yalnız şirket sahibi.
+const pcob = require("../lib/pcob");
+router.get("/pcob", handle(async (req, res) => {
+  res.json({ success: true, canManage: req.user.role === "SUPER_ADMIN", hasKey: await pcob.hasKey(), endpoints: pcob.ENDPOINTS, ...pcob.status() });
+}));
+router.get("/pcob/raw/:ep", handle(async (req, res) => {
+  const data = pcob.raw(String(req.params.ep));
+  if (data === undefined) return res.status(400).json({ success: false, message: "Geçersiz veri adı" });
+  res.json({ success: true, data });
+}));
+const cleanPcobInput = (b) => {
+  const url = pcob.cleanUrl(site.str(b?.url, 200));
+  if (url && !pcob.validUrl(url)) return { error: "Köprü adresi https://....trycloudflare.com biçiminde olmalı" };
+  const key = b?.key === undefined || b?.key === null ? undefined : site.str(b.key, 128);
+  if (key && !/^[A-Za-z0-9_-]{16,128}$/.test(key)) return { error: "Köprü anahtarı geçersiz (köprü penceresinde yazan anahtarı kopyalayın)" };
+  return { url, key };
+};
+router.post("/pcob/test", ownerOnly, handle(async (req, res) => {
+  const v = cleanPcobInput(req.body);
+  if (v.error) return res.status(400).json({ success: false, message: v.error });
+  if (!v.url) return res.status(400).json({ success: false, message: "Köprü adresini girin" });
+  let key = v.key;
+  if (!key) { key = (await pcob.hasKey()) ? undefined : ""; }
+  if (key === "") return res.status(400).json({ success: false, message: "Köprü anahtarını girin" });
+  const r = key ? await pcob.test(v.url, key) : await pcob.testSaved(v.url);
+  res.json({ success: true, ...r });
+}));
+router.put("/pcob/config", ownerOnly, pa.requireRecentAuth, handle(async (req, res) => {
+  const v = cleanPcobInput(req.body);
+  if (v.error) return res.status(400).json({ success: false, message: v.error });
+  await pcob.saveConfig({ url: v.url, key: req.body?.clear ? "" : v.key }, req.user.id);
+  await log(req, "SITE_PCOB_CONFIG", "Pcob", "-", v.url ? `PCOB köprü ayarı güncellendi (${v.url.replace(/^https?:\/\//, "").slice(0, 60)})` : "PCOB bağlantısı kapatıldı");
+  res.json({ success: true, ...pcob.status() });
+}));
+router.get("/pcob/captures", ownerOnly, handle(async (req, res) => { res.json({ success: true, captures: pcob.listCaptures() }); }));
+router.get("/pcob/captures/:name", ownerOnly, handle(async (req, res) => {
+  const p = pcob.capturePath(req.params.name);
+  if (!p) return res.status(404).json({ success: false, message: "Kayıt bulunamadı" });
+  await log(req, "SITE_PCOB_CAPTURE_DOWNLOAD", "Pcob", "-", `PCOB maç kaydı indirildi: ${req.params.name}`);
+  res.download(p, req.params.name);
+}));
+// Takım logo paketi (TeamLogoAndColor.ini + logolar) — ZIP
+router.post("/pcob/logo-package", handle(async (req, res) => {
+  const pcobLogo = require("../lib/pcobLogo");
+  const list = (Array.isArray(req.body?.teams) ? req.body.teams : []).slice(0, pcobLogo.MAX_TEAMS + 1);
+  const ids = list.map((x) => site.str(x?.id, 64)).filter(Boolean);
+  const rows = await prisma.siteTeam.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, tag: true, logoUrl: true } });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? v : "");
+  const teams = list.filter((x) => byId.has(x?.id)).map((x) => {
+    const r = byId.get(x.id);
+    return { no: Number(x.no), name: x.useTag && r.tag ? r.tag : r.name, logoUrl: r.logoUrl, color: hex(x.color), playerColor: hex(x.playerColor) };
+  });
+  try {
+    const out = await pcobLogo.buildPackage({ teams, logoDir: site.str(req.body?.logoDir, 120), killFeed: !!req.body?.killFeed });
+    await log(req, "SITE_PCOB_LOGO_PACKAGE", "Pcob", "-", `PCOB logo paketi oluşturuldu (${teams.length} takım)`);
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", 'attachment; filename="4STAR-PCOB-logo-paketi.zip"');
+    res.setHeader("X-Logo-Eksik", encodeURIComponent(out.missing.join("|")).slice(0, 2000));
+    res.send(out.buffer);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ success: false, message: e.message });
+    throw e;
+  }
+}));
+
 // Toplu işlemler
 router.post("/teams/bulk", pa.requireRecentAuthForBulkDelete, handle(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => site.str(x, 64)).filter(Boolean).slice(0, 200);

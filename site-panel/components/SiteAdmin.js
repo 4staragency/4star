@@ -31,6 +31,7 @@ export const TABS = [
   { key: 'newsletter', label: 'Bülten' },
   { key: 'content', label: 'Site içerikleri' },
   { key: 'security', label: 'Güvenlik' },
+  { key: 'pcob', label: 'PCOB' },
   { key: 'mail', label: 'E-posta' },
   { key: 'logs', label: 'İşlem kayıtları' },
   { key: 'server', label: 'Sunucu durumu' },

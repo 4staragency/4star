@@ -1,0 +1,24 @@
+4STAR PCOB KOPRUSU
+
+Ne ise yarar: PCOB bilgisayarindaki mac verisini (ObToolsNew, port 10086) guvenli sekilde
+4STAR sunucusuna ulastirir. Yalniz okuma yapilir, anahtar olmadan kimse veriye erisemez.
+
+KURULUM (bir kez):
+1. Bu "pcob-kopru" klasorunu PCOB klasorune, ObToolsNew klasorunun YANINA kopyalayin.
+   Ornek: WinClient_OB_live\WinClient_OB\pcob-kopru
+
+HER MACTA:
+1. PCOBu acin, odaya gozlemci olarak girin, mac baslamadan "API Enable" basin.
+2. ObToolsNew\launch.bat dosyasini yonetici olarak calistirin, pencereyi acik birakin.
+3. pcob-kopru\BASLAT.bat dosyasini cift tiklayin.
+4. Iki pencere acilir:
+   - "ANAHTAR" penceresinde KOPRU ANAHTARI yazar (her seferinde ayni kalir).
+   - Diger pencerede https://....trycloudflare.com adresi cikar (her acilista degisir).
+5. 4STAR panelinde Sistem > PCOB bolumune adresi ve anahtari girin, "Dene" ve "Kaydet" deyin.
+
+Pencereleri mac bitene kadar KAPATMAYIN.
+
+GUVENLIK:
+- anahtar.txt dosyasini kimseyle paylasmayin. Anahtari degistirmek icin anahtar.txtyi silip
+  BASLAT.bati yeniden calistirin (paneldeki anahtari da guncelleyin).
+- get_facebook_openid.bat ciktisini kimseyle paylasmayin; PCOB hesabinizin kimligidir.

@@ -62,6 +62,7 @@ require("./lib/uploadCleanup").start(); // 2026-12-29 — kullanılmayan üye g�
 require("./lib/siteMember").startCleanup();
 require("./lib/adminSecurity").startCleanup();
 require("./lib/panelAuth").startCleanup(); // 2026-12-29 — eski panel oturum kayıtları // 2026-12-29 — panel giriş kodları ve cihazlar
-require("./lib/mailer").startLogCleanup(); // 2026-12-29 — 90 günlük e-posta kaydı ve iletişim mesajları // 2026-12-29 — süresinde doğrulanmayan yeni hesaplar
+require("./lib/mailer").startLogCleanup();
+require("./lib/pcob").start(); // 2026-12-31 — PCOB köprüsü ayarlıysa veriyi okumaya başlar // 2026-12-29 — 90 günlük e-posta kaydı ve iletişim mesajları // 2026-12-29 — süresinde doğrulanmayan yeni hesaplar
 
 module.exports = { app, server };

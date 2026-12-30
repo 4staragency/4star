@@ -39,3 +39,4 @@ Thumbs.db
 
 # Ikili araclar (indirilir, depoya konmaz)
 *.exe
+tools/pcob-kopru/anahtar.txt
