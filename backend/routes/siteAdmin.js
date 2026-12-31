@@ -521,6 +521,16 @@ router.get("/pcob/captures/:name", ownerOnly, handle(async (req, res) => {
   res.download(p, req.params.name);
 }));
 // Takım logo paketi (TeamLogoAndColor.ini + logolar) — ZIP
+// Yayın ekranları (OBS): bağlantı anahtarı ve takım eşleşmesi
+router.get("/pcob/yayin", handle(async (req, res) => {
+  const y = require("../lib/pcobYayin");
+  res.json({ success: true, token: await y.getToken(), ...(await y.teamsInfo()) });
+}));
+router.post("/pcob/yayin/yenile", ownerOnly, pa.requireRecentAuth, handle(async (req, res) => {
+  const token = await require("../lib/pcobYayin").rotateToken(req.user.id);
+  await log(req, "SITE_PCOB_OVERLAY_ROTATE", "Pcob", "-", "Yayın ekranı bağlantıları yenilendi (eski bağlantılar artık açılmaz)");
+  res.json({ success: true, token });
+}));
 router.post("/pcob/logo-package", handle(async (req, res) => {
   const pcobLogo = require("../lib/pcobLogo");
   const list = (Array.isArray(req.body?.teams) ? req.body.teams : []).slice(0, pcobLogo.MAX_TEAMS + 1);
@@ -535,6 +545,8 @@ router.post("/pcob/logo-package", handle(async (req, res) => {
   try {
     const out = await pcobLogo.buildPackage({ teams, logoDir: site.str(req.body?.logoDir, 120), killFeed: !!req.body?.killFeed });
     await log(req, "SITE_PCOB_LOGO_PACKAGE", "Pcob", "-", `PCOB logo paketi oluşturuldu (${teams.length} takım)`);
+    // Yayın ekranları PCOB takım numarasını bu sıraya göre 4STAR takımının adı ve logosuyla gösterir
+    await require("../lib/pcobYayin").saveTeams(list.filter((x) => byId.has(x?.id)).map((x) => { const r = byId.get(x.id); return { no: Number(x.no), name: r.name, tag: r.tag, logoUrl: r.logoUrl }; }), req.user.id);
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", 'attachment; filename="4STAR-PCOB-logo-paketi.zip"');
     res.setHeader("X-Logo-Eksik", encodeURIComponent(out.missing.join("|")).slice(0, 2000));

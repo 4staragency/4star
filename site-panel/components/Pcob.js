@@ -3,7 +3,7 @@
 // Gelen veri henüz yorumlanmaz (alan adları gerçek maç kaydından eşleştirilecek); sayımlar ve ham veri gösterilir.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AlertTriangle, CheckCircle2, Download, Radio, Link2, PlugZap, FileJson, Package, Eye } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Radio, Link2, PlugZap, FileJson, Package, Eye, MonitorPlay, Copy, RefreshCw, ExternalLink } from 'lucide-react'
 import api, { BG } from '../lib/api'
 import { Empty, Field, Modal, errMsg, fmtDate } from './ui'
 
@@ -15,6 +15,56 @@ const ago = (d) => {
   return s < 60 ? `${s} sn önce` : s < 3600 ? `${Math.round(s / 60)} dk önce` : fmtDate(d, true)
 }
 const kb = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`)
+
+
+const EKRANLAR = [
+  { key: 'hepsi', title: 'Hepsi bir arada', desc: 'Tablo, öldürme akışı ve izlenen oyuncu tek kaynakta' },
+  { key: 'tablo', title: 'Canlı takım tablosu', desc: 'Sağ üst: sıra, logo, ayakta kalan 4 çizgi, öldürme' },
+  { key: 'akis', title: 'Öldürme akışı', desc: 'Sol: kim kimi eledi ya da bayılttı, 7 sn görünür' },
+  { key: 'oyuncu', title: 'İzlenen oyuncu kartı', desc: 'Sol alt: gözlemcinin izlediği oyuncu, can ve istatistik' },
+]
+function OverlayCard({ canManage }) {
+  const [d, setD] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(() => { api.get('/site-admin/pcob/yayin', BG).then((r) => setD(r.data)).catch(() => setD({ error: true })) }, [])
+  useEffect(() => { load() }, [load])
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const link = (k) => `${origin}/yayin/${d.token}/${k}`
+  const copy = async (k) => { try { await navigator.clipboard.writeText(link(k)); toast.success('Bağlantı kopyalandı') } catch { toast.error('Kopyalanamadı, kutudan seçip kopyalayın') } }
+  const rotate = async () => {
+    if (!window.confirm('Yeni bağlantılar oluşturulsun mu? OBS\'teki eski bağlantılar hemen çalışmayı bırakır, yenilerini eklemeniz gerekir.')) return
+    setBusy(true)
+    try { const r = await api.post('/site-admin/pcob/yayin/yenile'); setD((x) => ({ ...x, token: r.data.token })); toast.success('Bağlantılar yenilendi') } catch (e) { if (!e?.response?.data?.needReauth) toast.error(errMsg(e)) }
+    setBusy(false)
+  }
+  return (
+    <div className="card sp-card">
+      <div className="sp-card-head"><h3><MonitorPlay size={15} style={{ verticalAlign: -2 }} /> Yayın ekranları (OBS)</h3><span className="sp-stat-sub">1920 × 1080, şeffaf</span></div>
+      <p className="sp-stat-sub" style={{ marginTop: 0 }}>OBS&apos;te <b>Kaynak ekle → Tarayıcı</b> seçin, bağlantıyı yapıştırın, genişlik 1920 ve yükseklik 1080 yapın. Veri PCOB&apos;dan saniyede bir yenilenir; bağlantı yokken ekran boş (şeffaf) kalır. Yerleştirmeyi maç olmadan denemek için <b>Örnekle aç</b>: uydurma veri gösterir ve köşede ÖRNEK VERİ yazar. Bağlantıları kimseyle paylaşmayın.</p>
+      {!d ? <p className="sp-stat-sub">Yükleniyor…</p> : d.error ? <p className="sp-stat-sub">Bağlantılar alınamadı.</p> : (
+        <>
+          {EKRANLAR.map((e) => (
+            <div key={e.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(255,255,255,.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div><b>{e.title}</b><div className="sp-stat-sub">{e.desc}</div></div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button className="btn-secondary sp-btn" style={{ padding: '2px 10px' }} onClick={() => copy(e.key)}><Copy size={13} /> Kopyala</button>
+                  <a className="btn-secondary sp-btn" style={{ padding: '2px 10px' }} href={link(e.key) + '?ornek=1'} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Örnekle aç</a>
+                </div>
+              </div>
+              <input className="input" readOnly value={link(e.key)} onFocus={(ev) => ev.target.select()} style={{ marginTop: 6, fontSize: 12 }} spellCheck={false} />
+            </div>
+          ))}
+          <div className="sv-row" style={{ alignItems: 'flex-start' }}>
+            <span>Takım adları ve logoları</span>
+            <b style={{ fontWeight: 400, textAlign: 'right' }}>{d.teams?.length ? `Son logo paketindeki sıra (${d.teams.length} takım): ${d.teams.slice(0, 6).map((t) => `${t.no}. ${t.tag || t.name}`).join(', ')}${d.teams.length > 6 ? '…' : ''}` : 'Logo paketi henüz indirilmedi; ekranlarda PCOB\'un takım adları (Team4 gibi) görünür.'}</b>
+          </div>
+          {canManage ? <button className="btn-secondary sp-btn" style={{ marginTop: 8 }} disabled={busy} onClick={rotate}><RefreshCw size={13} /> Bağlantıları yenile</button> : null}
+        </>
+      )}
+    </div>
+  )
+}
 
 function ConnectionCard({ d, reload }) {
   const [url, setUrl] = useState(d.url || '')
@@ -202,7 +252,7 @@ export function PcobTab() {
       <div className="sp-cols" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' }}>
         <div className="card sp-card">
           <div className="sp-card-head"><h3><FileJson size={15} style={{ verticalAlign: -2 }} /> Gelen veriler</h3><span className="sp-stat-sub">İnceleme için ham hali</span></div>
-          <p className="sp-stat-sub" style={{ marginTop: 0 }}>Veriler henüz puan tablosuna ve yayın ekranlarına bağlanmadı. İlk gerçek maç kaydı incelendikten sonra eşleştirilecek.</p>
+          <p className="sp-stat-sub" style={{ marginTop: 0 }}>Takım tablosu, öldürme akışı ve izlenen oyuncu verisi aşağıdaki yayın ekranlarına bağlı. Maç sonu puan tablosu ilk tam maç kaydı incelenince eklenecek.</p>
           {d.endpoints.map((ep) => (
             <div key={ep} className="sv-row">
               <span><Dot ok={s.received.includes(ep)} warn /> {ep}</span>
@@ -225,6 +275,7 @@ export function PcobTab() {
         ) : null}
       </div>
 
+      <OverlayCard canManage={d.canManage} />
       <LogoPackageCard />
       {raw ? <RawModal ep={raw} onClose={() => setRaw(null)} /> : null}
     </div>

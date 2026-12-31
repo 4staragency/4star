@@ -214,6 +214,9 @@ function status() {
 // Ham veri (panelde inceleme için): uç adı ob.js listesinde olmalı
 function raw(ep) { return ENDPOINTS.includes(ep) ? state.data[ep] ?? null : undefined; }
 
+// Yayın ekranları için canlı veri (lib/pcobYayin.js yorumlar; burada yalnız okunur)
+function live() { return { connected: state.connected, inGame: state.inGame, lastOkAt: state.lastOkAt, data: state.data }; }
+
 function start() { restart().catch((e) => logger.warn(`PCOB başlatılamadı: ${e.message}`)); }
 
-module.exports = { start, restart, saveConfig, hasKey, stop, test, testSaved, status, raw, listCaptures, capturePath, validUrl, cleanUrl, ENDPOINTS };
+module.exports = { live, start, restart, saveConfig, hasKey, stop, test, testSaved, status, raw, listCaptures, capturePath, validUrl, cleanUrl, ENDPOINTS };

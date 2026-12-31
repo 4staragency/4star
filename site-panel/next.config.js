@@ -16,6 +16,8 @@ module.exports = {
       // 2026-12-28 — turnuva kataloğu (yayın motoru kopyası kaldırılınca turnuva ekranı buraya taşındı)
       { source: '/api/manage/tournaments', destination: `${API}/api/manage/tournaments` },
       { source: '/api/manage/tournaments/:path*', destination: `${API}/api/manage/tournaments/:path*` },
+      // 2026-12-31 — PCOB yayın ekranları (OBS tarayıcı kaynağı)
+      { source: '/yayin/:path*', destination: `${API}/api/yayin/:path*` },
       { source: '/uploads/:path*', destination: `${API}/uploads/:path*` },
     ]
   },

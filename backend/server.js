@@ -47,6 +47,7 @@ app.use("/api/site/hesap", require("./routes/siteMember"));
 app.use("/api/site", require("./routes/siteExtra"));
 app.use("/api/site", require("./routes/site"));
 app.use("/api/site-admin", require("./routes/siteAdmin"));
+app.use("/api/yayin", require("./routes/pcobYayin")); // 2026-12-31 PCOB yayın ekranları (OBS)
 
 app.use("/api", (req, res) => res.status(404).json({ success: false, message: "Uç bulunamadı" }));
 // eslint-disable-next-line no-unused-vars
